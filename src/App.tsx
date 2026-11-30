@@ -18,6 +18,7 @@ import { MetadataPanel } from "./components/MetadataPanel";
 import { PdfRescueModal } from "./components/PdfRescueModal";
 import { ReaderPane } from "./components/ReaderPane";
 import { WordList } from "./components/WordList";
+import { startLinks } from "./lib/links";
 import { startWidget } from "./lib/widget";
 import { WORDS } from "./lib/words";
 import { ReadingModeExit } from "./components/ReadingModeExit";
@@ -98,8 +99,12 @@ export default function App() {
   const kbdPane = usePane((s) => (s.shown ? s.pane : undefined));
 
   useEffect(() => {
-    // The home-screen widget, once the library it names is loaded (iOS).
-    void bootstrap().then(startWidget);
+    // Once the library is loaded: the home-screen widget (iOS), and the
+    // links that open the app (the widget's, Hush's and Nudge's).
+    void bootstrap().then(() => {
+      startWidget();
+      startLinks();
+    });
     installShortcuts();
     installHoverFocus();
   }, []);

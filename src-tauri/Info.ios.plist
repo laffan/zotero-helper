@@ -41,9 +41,10 @@
   <key>UIApplicationSupportsIndirectInputEvents</key>
   <true/>
   <!--
-    The app's own links, zoterohelper://open?item=…&att=…&page=…, which
-    the Continue Reading widget (src-tauri/ios-widget/) opens it with:
-    tauri-plugin-widget hands them to the page.
+    The app's own links, zoterohelper://…: the Continue Reading widget
+    (src-tauri/ios-widget/) opens it with them, and Hush and Nudge do to
+    show a PDF here. tauri-plugin-widget hands them to the page
+    (src/lib/links.ts). Info.plist has the same for macOS.
   -->
   <key>CFBundleURLTypes</key>
   <array>

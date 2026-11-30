@@ -32,7 +32,7 @@ import { addBookmark, bookmarksOf, removeBookmark, renameBookmark, useBookmarks 
 import {
   addDivider, dividersOf, moveDivider, nestingChoices, removeDivider, renameDivider, useDividers,
 } from "../lib/dividers";
-import { insertIntoNotes, readItem } from "../lib/notes";
+import { insertIntoNotes, readAttachment } from "../lib/notes";
 import { deletePostIt, savePostIt } from "../lib/postits";
 import {
   outlineOf, sectionsOf, setOutline, setPageCount, setReaderPage, useOutline, useReaderPage,
@@ -61,9 +61,10 @@ export function showInReader(attKey: string, page?: number, annotationKey?: stri
   return Boolean(page);
 }
 
-/** A page to go to once `attKey` has opened (openReaderAt), and the
- *  passage to mark there when an AI citation quoted one. */
-let pendingPage: { attKey: string; page: number; quote?: string } | null = null;
+/** A place to go to once `attKey` has opened (openReaderAt): a page,
+ *  the passage to mark from there when an AI citation quoted one, or an
+ *  annotation (a link's). */
+let pendingPage: { attKey: string; page?: number; quote?: string; annotation?: string } | null = null;
 
 /** Mark an AI citation's passage in `viewer` and go to it, logging how
  *  the search went. A passage that doesn't appear is otherwise a dead
@@ -96,25 +97,27 @@ async function showQuote(viewer: PdfViewer, attKey: string, page: number, quote:
 
 /** Show page `page` (1-based) of `attKey` — in the open viewer, or by
  *  opening it (downloading it first if it isn't on this device). With
- *  `quote`, the passage decides the page and is marked there; `tab` is
+ *  `quote`, the passage decides the page and is marked there; with
+ *  `annotation`, the viewer goes to that annotation when the PDF has it;
+ *  with neither nor a page, the PDF opens where it was left. `tab` is
  *  the right panel's tab when the PDF has to be opened. */
 export function openReaderAt(
   itemKey: string,
   attKey: string,
-  page: number,
-  { quote, tab }: { quote?: string; tab?: MetaTab } = {},
+  page: number | undefined,
+  { quote, tab, annotation }: { quote?: string; tab?: MetaTab; annotation?: string } = {},
 ): void {
   if (quote?.trim() && active?.attKey === attKey) {
     // Still loading: the passage is searched once the pages are there.
-    if (active.viewer.getPageCount()) void showQuote(active.viewer, attKey, page, quote);
+    if (active.viewer.getPageCount()) void showQuote(active.viewer, attKey, page ?? 1, quote);
     else pendingPage = { attKey, page, quote };
     return;
   }
-  if (showInReader(attKey, page)) return;
-  pendingPage = { attKey, page, quote };
+  if (showInReader(attKey, page, annotation)) return;
+  pendingPage = page || quote?.trim() || annotation ? { attKey, page, quote, annotation } : null;
   const st = useStore.getState();
   if (st.cachedPdfs[attKey]) st.setReading({ itemKey, attKey }, tab);
-  else void readItem(itemKey, tab);
+  else void readAttachment(itemKey, attKey, tab);
 }
 
 /** Write the open PDF's place and view out now (they are kept after a
@@ -397,10 +400,12 @@ export function ReaderPane() {
         const lib = useStore.getState().library.items;
         viewer.setAnnotations(annotationIndexFor(lib).get(attKey) ?? []);
         if (pendingPage?.attKey === attKey) {
-          const { page, quote } = pendingPage;
-          if (quote?.trim()) void showQuote(viewer, attKey, page, quote);
-          else viewer.goToPage(page);
+          const { page, quote, annotation } = pendingPage;
           pendingPage = null;
+          if (annotation && viewer.showAnnotation(annotation)) {
+            /* at the annotation */
+          } else if (quote?.trim()) void showQuote(viewer, attKey, page ?? 1, quote);
+          else if (page) viewer.goToPage(page);
         }
         setState("ready");
       } catch (e) {

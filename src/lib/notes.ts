@@ -240,6 +240,37 @@ export async function readItem(itemKey: string, tab?: MetaTab): Promise<boolean>
   return true;
 }
 
+/** Open one PDF of an entry, downloading it first when it isn't on this
+ *  device — for a link or a citation, which name the attachment (an
+ *  entry can hold several PDFs; readItem opens its first). The download
+ *  shows in the task tray, since nothing else is on screen while it
+ *  runs. */
+export async function readAttachment(itemKey: string, attKey: string, tab?: MetaTab): Promise<boolean> {
+  const st = useStore.getState();
+  const att = st.library.items.find((i) => i.key === attKey);
+  if (!att) return readItem(itemKey, tab);
+  if (!st.cachedPdfs[attKey] && !st.pdfsDownloading.includes(attKey)) {
+    const item = st.library.items.find((i) => i.key === itemKey) ?? att;
+    const title = itemTitle(item);
+    st.startUiTasks("Download PDF", [{ id: attKey, title }]);
+    useStore.getState().updateUiTask(attKey, { status: "working" });
+    try {
+      await cachePdf(att, itemKey, title);
+      useStore.getState().updateUiTask(attKey, { status: "done" });
+    } catch (e) {
+      appLog("error", `Downloading the PDF of “${title}” failed: ${e}`);
+      useStore.getState().updateUiTask(attKey, { status: "error", note: String(e).slice(0, 80) });
+      return true;
+    } finally {
+      scheduleTrayClear();
+    }
+  }
+  const now = useStore.getState();
+  now.setSelectedKeys([itemKey]);
+  now.setReading({ itemKey, attKey }, tab);
+  return true;
+}
+
 /** Is the cached copy older than the file Zotero now holds? Zotero
  *  records each stored file's md5, so this needs no download. */
 export function cachedPdfIsStale(att: ZItem | undefined, cached: CachedPdf | undefined): boolean {

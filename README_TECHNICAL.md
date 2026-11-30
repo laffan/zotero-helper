@@ -132,7 +132,12 @@ src/            React + TypeScript UI (Vite, zustand, MiniSearch)
                 asking tauri-plugin-status-bar, at boot, whether the
                 status bar is hidden (the `status-bar-hidden` class)
   lib/widget.ts the iOS home-screen widget's PDFs and page pictures,
-                sent to tauri-plugin-widget; the links it opens with
+                sent to tauri-plugin-widget
+  lib/links.ts, lib/linkTarget.ts
+                the zoterohelper:// links that open the app (the
+                widget's, Hush's, Nudge's): taken from the plugin and
+                followed (links); what one asks for, matched against
+                the library (linkTarget, pure)
   lib/windows/  more than one window: index (opening one — a
                 duplicate, a fresh one, one on a PDF — and what a new
                 window starts from), channel (the messages between
@@ -508,8 +513,10 @@ placeholder window so that a window opened meanwhile isn't put there.
 Both ported from Hush (`ios_scene.rs`, tauri-plugin-scene-reuse). The
 plist opts in (`UIApplicationSupportsMultipleScenes`, with tao's scene
 delegate still named for the application role). A link heard by every
-window is taken by the first one on screen (`openLink`, `lib/widget.ts`);
-one out of sight leaves it, or takes it as it comes into view.
+window is taken by the first one on screen (`takeLink`, `lib/links.ts`);
+one out of sight leaves it, or takes it as it comes into view, and on
+the Mac, where every window is in sight, one without focus waits a
+moment for the one with it.
 
 *What the windows share* — loosely: each window is its own (its folder,
 selection, search, the PDF it has open, its panels), and keeps the rest
@@ -637,7 +644,8 @@ The links. The widget opens `zoterohelper://open?item=…&att=…&page=…`
 (the scheme is in `Info.ios.plist`'s `CFBundleURLTypes`); the plugin
 keeps the last one until the page takes it (`take_open_url`) and says
 when one came (the `open-url` event); the page opens that PDF at that
-page (`openReaderAt`), waiting for the library if it hasn't loaded.
+page, as it does a link from Hush or Nudge (see [Links from Hush and
+Nudge](#links-from-hush-and-nudge)), once the library has loaded.
 A link that reaches the running app comes as tao's `Opened` event. A
 link that launches the app doesn't: under the scene lifecycle it comes
 in the new scene's connection options, which tao (0.37) reads nothing
@@ -3147,6 +3155,68 @@ deep link — no shared state, no IPC channel:
    through its existing background pipeline with its own Zotero API key.
 
 Keep the two ends of the contract in sync when changing either side.
+
+### Links from Hush and Nudge
+
+The other direction: Hush and Nudge can open their Zotero links here
+instead of in Zotero or in a column of their own (each asks in its
+Settings → Zotero). They open a `zoterohelper://` link, which brings
+this app forward and opens the PDF at the place the link names —
+downloading it first if it isn't on this device — on macOS and on the
+iPad alike.
+
+*The contract* (`src/lib/linkTarget.ts`, which reads it; keep Hush's
+`src/zotero/zotero-helper-links.js` and Nudge's
+`src/lib/zoteroHelper.ts` in step). Two shapes:
+
+- `zoterohelper://open?item=KEY&att=KEY&page=N&annotation=KEY&quote=…&library=users/ID&from=Nudge`
+  — the app's own, which the widget uses too. Any one of `item`, `att`
+  or `annotation` is enough. `page` counts from 1. `quote` is words to
+  find and mark, searched from `page` outward as an AI citation's are
+  (`showQuote`); Nudge sends the passage its guide cited. `library`
+  (users/ID or groups/ID) is only used to explain a key that isn't
+  found; `from` names the sender in the log.
+- Zotero's own links with the scheme swapped:
+  `zoterohelper://open-pdf/library/items/ATTKEY?page=N&annotation=KEY`
+  and `zoterohelper://select/library/items/KEY` (`groups/ID` in place
+  of `library` for a group). Hush makes `zotero://` links throughout,
+  so it only swaps the scheme. As in Zotero, `page` is the PDF's page
+  number, not its printed label; a link naming an annotation goes by
+  the annotation's own page.
+
+*Following one* (`src/lib/links.ts`). A key may name the entry, its PDF
+or an annotation on it: a PDF named (or the annotation's) opens; an
+entry named opens its first PDF; an entry with none is selected in the
+library instead. A key the library on this device doesn't have yet
+(added in Zotero since the last sync) is looked up again after a sync —
+the one running, or one started for it. The PDF opens through
+`openReaderAt`: at the annotation when the viewer has it, else at the
+quoted passage, else at the page, else where it was left; a PDF not on
+this device is downloaded first (`readAttachment`, shown in the task
+tray). On the Mac the window that takes it is brought forward
+(un-minimised, focused). A link that can't be followed — no Zotero key
+set up here, or a key in no synced entry (with a note when the link
+names another library than this app's) — says so in the log, which is
+opened.
+
+*Arrival.* iOS: as for the widget's links (above), through
+`tauri-plugin-widget`. macOS: the scheme is in `src-tauri/Info.plist`,
+which Tauri merges into the bundle's Info.plist (and into the iOS one,
+where `Info.ios.plist` replaces it with the same); the plugin keeps the
+link from tao's `Opened` event — which on the Mac also carries the link
+that launched the app — until the page takes it. A scheme is only
+registered by an installed bundle: under `npm run tauri dev` the system
+doesn't know it.
+
+Checked here: the parser and the matching against a sample library
+(every shape above); the page in a browser with the backend stubbed —
+a cold start on a Nudge link (downloaded, opened at its page), Hush's
+annotation link, a quoted passage found pages past the one cited, an
+entry new to the library (synced, then opened) and a key in no library
+(the log opened with the reason); and the plugin's Rust checked for the
+macOS and iOS targets. Not yet run on a Mac or an iPad. Doing so found
+that React's StrictMode double effect let the links start before the
+library had loaded; `bootstrap` now hands every caller the same start.
 
 ## Building and testing
 

@@ -6,6 +6,8 @@
   "permissions": [
     "core:default",
     "core:window:allow-close",
+    "core:window:allow-set-focus",
+    "core:window:allow-unminimize",
     "core:webview:allow-create-webview-window",
     "dialog:default",
     "opener:default",

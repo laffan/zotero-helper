@@ -1,6 +1,7 @@
 // The iOS home-screen widget, Continue Reading (src-tauri/ios-widget/),
-// from the page's side: what it shows, and the links it opens the app
-// with. Only in the app on iOS; elsewhere `startWidget` does nothing.
+// from the page's side: what it shows. Only in the app on iOS; elsewhere
+// `startWidget` does nothing. The links it opens the app with are
+// followed by lib/links.ts, with those from Hush and Nudge.
 //
 // What it shows: the PDFs opened last, each with its title, author, the
 // page it was left on and — once read here — its page count; and a
@@ -25,16 +26,13 @@
 // write them (`report`).
 //
 // The links: a tap on a PDF in the widget opens the app with
-// zoterohelper://open?item=…&att=…&page=…, which the plugin keeps until
-// it is taken here — at once on starting (the link that launched the
-// app) and whenever the plugin says one came (`open-url`) — and the PDF
-// opens at that page, as from Recent.
-import { openReaderAt, readerPageCount, readerPageImage } from "../components/ReaderPane";
+// zoterohelper://open?item=…&att=…&page=…, which lib/links.ts follows.
+import { readerPageCount, readerPageImage } from "../components/ReaderPane";
 import { creatorSummary, itemTitle } from "./collections";
 import { whenPenRested, WRITING_PAUSE_MS } from "./penActivity";
 import { lastPage, useRecent } from "./recent";
 import { appLog, useStore } from "./store";
-import { invoke, isTauri, on } from "./tauri";
+import { invoke, isTauri } from "./tauri";
 
 /** How many PDFs the largest widget shows, the latest first (pins aside). */
 const SHOWN = 3;
@@ -179,49 +177,12 @@ function pictureSoon(): void {
   }, SETTLE_MS);
 }
 
-/** Once the library has loaded: a link may come before it does. */
-function libraryLoaded(): Promise<void> {
-  if (useStore.getState().library.items.length) return Promise.resolve();
-  return new Promise((resolve) => {
-    const off = useStore.subscribe((s) => {
-      if (!s.library.items.length) return;
-      off();
-      resolve();
-    });
-  });
-}
-
-/** The link the app was opened with, if any: its PDF, at its page. With
- *  several windows (lib/windows/), each hears of a link and the first on
- *  screen takes it — one out of sight leaves it for one in view, or
- *  takes it itself as it comes into view. */
-async function openLink(): Promise<void> {
-  if (document.visibilityState === "hidden") return;
-  const url = await invoke<string | null>("plugin:widget|take_open_url").catch(() => null);
-  if (!url) return;
-  await libraryLoaded();
-  try {
-    const u = new URL(url);
-    const item = u.searchParams.get("item");
-    const att = u.searchParams.get("att");
-    const page = Number(u.searchParams.get("page")) || 1;
-    if (u.host !== "open" || !item || !att) return;
-    if (!useStore.getState().library.items.some((i) => i.key === att)) return;
-    appLog("info", `Widget: opening ${att} at p. ${page}`);
-    openReaderAt(item, att, page);
-  } catch (e) {
-    appLog("debug", `Widget: not a link to open (${url}): ${e}`);
-  }
-}
-
 let started = false;
 
 /** As the app starts (after bootstrap); once. */
 export function startWidget(): void {
   if (started || !onIos()) return;
   started = true;
-  void openLink();
-  void on("open-url", () => void openLink());
   useRecent.subscribe((s, prev) => {
     if (s.opened !== prev.opened) sendSoon();
     if (s.pages !== prev.pages) {
@@ -234,7 +195,7 @@ export function startWidget(): void {
     if (s.library !== prev.library && s.reading?.attKey) pictureSoon();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "hidden") return void openLink();
+    if (document.visibilityState !== "hidden") return;
     window.clearTimeout(settleTimer);
     void picture().then(() => send());
   });

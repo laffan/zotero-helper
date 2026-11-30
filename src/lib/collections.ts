@@ -82,7 +82,7 @@ export function itemsForCollection(items: ZItem[], key: string): ZItem[] {
  *  this app made up, and Zotero has no file behind it. */
 export const REAL_KEY = /^[A-Z0-9]{8}$/i;
 
-function isPdfAttachment(d: ZItemData | undefined): boolean {
+export function isPdfAttachment(d: ZItemData | undefined): boolean {
   return (
     d?.itemType === "attachment" &&
     (d.contentType === "application/pdf" ||

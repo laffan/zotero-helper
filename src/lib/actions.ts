@@ -23,11 +23,18 @@ import type {
   SyncProgress,
 } from "./types";
 
-let bootstrapped = false;
+let booting: Promise<void> | null = null;
 
-export async function bootstrap(): Promise<void> {
-  if (bootstrapped) return;
-  bootstrapped = true;
+/** Start the app's side, once. Every caller waits for the same start, so
+ *  what follows it (the widget, the links: App.tsx) finds the library
+ *  loaded — React's StrictMode runs the effect that calls this twice in
+ *  development, and the second call used to return at once. */
+export function bootstrap(): Promise<void> {
+  booting ??= start();
+  return booting;
+}
+
+async function start(): Promise<void> {
   const store = useStore.getState();
   followReaderUi();
 

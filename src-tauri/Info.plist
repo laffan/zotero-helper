@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!--
+    macOS: the app's own links, zoterohelper://…, which Hush and Nudge
+    open to show a PDF here (src/lib/links.ts). Tauri merges this file
+    into the macOS bundle's Info.plist. It merges it into the iOS app's
+    too, before Info.ios.plist, whose CFBundleURLTypes (the same scheme)
+    then replaces this one: keep the two in step.
+  -->
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.laffan.zoterohelper</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>zoterohelper</string>
+      </array>
+    </dict>
+  </array>
+</dict>
+</plist>

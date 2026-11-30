@@ -7,18 +7,21 @@
 //!   (the app group both share), keeps the thumbnails of the latest three
 //!   and of the PDFs pinned in the widgets, and has the widgets drawn
 //!   again.
-//! - The links the widget opens the app with
-//!   (`zoterohelper://open?item=…&att=…&page=…`), kept until the page
-//!   takes them (`take_open_url`) and announced as they come (the
-//!   `open-url` event). One that opens the running app arrives as tao's
-//!   `Opened` event. One that launches it doesn't: the scene it launches
-//!   brings the link in its connection options, which tao reads nothing
-//!   from — so `catch_launch_url`, called before the app runs, wraps the
-//!   app delegate's answer to UIKit's request for the new scene's
+//! - The app's links (`zoterohelper://…`): the widget's, and those Hush
+//!   and Nudge send to open a PDF here (src/lib/links.ts follows them),
+//!   kept until the page takes them (`take_open_url`) and announced as
+//!   they come (the `open-url` event). One that opens the running app
+//!   arrives as tao's `Opened` event — on macOS too, where the scheme is
+//!   in Info.plist and a link that launches the app comes the same way.
+//!   On iOS one that launches it doesn't: the scene it launches brings
+//!   the link in its connection options, which tao reads nothing from —
+//!   so `catch_launch_url`, called before the app runs, wraps the app
+//!   delegate's answer to UIKit's request for the new scene's
 //!   configuration (tao's `application:configurationForConnecting
 //!   SceneSession:options:`), which is given the same options first.
 //!
-//! Everywhere but iOS this does nothing.
+//! The widget is iOS only; the links are iOS and macOS. Elsewhere this
+//! does nothing.
 
 use std::sync::Mutex;
 use tauri::{
@@ -26,7 +29,9 @@ use tauri::{
     AppHandle, Runtime,
 };
 #[cfg(target_os = "ios")]
-use tauri::{plugin::PluginHandle, Emitter, Manager};
+use tauri::{plugin::PluginHandle, Manager};
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+use tauri::Emitter;
 
 #[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_widget);
@@ -34,13 +39,14 @@ tauri::ios_plugin_binding!(init_plugin_widget);
 #[cfg(target_os = "ios")]
 struct Widget<R: Runtime>(PluginHandle<R>);
 
-/// The app's own scheme (Info.ios.plist's CFBundleURLTypes).
+/// The app's own scheme (CFBundleURLTypes in Info.ios.plist, and in
+/// Info.plist for macOS).
 pub const SCHEME: &str = "zoterohelper";
 
 /// The last link the app was opened with, until the page takes it.
 static PENDING: Mutex<Option<String>> = Mutex::new(None);
 
-#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
 fn remember(url: String) {
     if url.starts_with(&format!("{SCHEME}:")) {
         if let Ok(mut p) = PENDING.lock() {
@@ -111,9 +117,10 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             Ok(())
         })
         .on_event(|_app, _event| {
-            // A link opening the running app (the widget tapped while
-            // the app was in the background).
-            #[cfg(target_os = "ios")]
+            // A link opening the app: on iOS, the running app (the
+            // widget tapped, a link pressed in Hush or Nudge, while the
+            // app was in the background); on macOS, launched or running.
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
             if let tauri::RunEvent::Opened { urls } = _event {
                 for url in urls {
                     remember(url.to_string());

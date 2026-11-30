@@ -21,7 +21,12 @@
 //! iPadOS has to be asked to show its scene. tao's `set_focus` can't be
 //! used for it: on iOS 17 and later it asks for a new scene rather than
 //! the window's own (`UISceneSessionActivationRequest.request()`), which
-//! opens an empty window. This asks for the window's own session.
+//! opens an empty window. This asks for the window's own session —
+//! unless that window is already on screen on another display than the
+//! window iPadOS brought forward for the link (an external monitor under
+//! Stage Manager): an activation request brings a windowed scene to the
+//! display in use, and the reader's PDF window left the monitor for the
+//! iPad's screen. Shown already, it follows the link where it is.
 //!
 //! Everywhere but iOS this is a no-op.
 
@@ -36,22 +41,34 @@ use tauri::Manager;
 tauri::ios_plugin_binding!(init_plugin_scenes);
 
 /// Bring the window labelled `label` forward: on the iPad, its scene is
-/// activated (shown, in front). Elsewhere nothing — the page raises a
-/// desktop window itself.
+/// activated (shown, in front) — or left where it is when it is on
+/// screen on another display (see the module's comment). Says which, for
+/// the log. Elsewhere nothing — the page raises a desktop window itself.
+/// Async, so that it can wait for the main thread's answer.
 #[tauri::command]
-fn activate<R: Runtime>(app: AppHandle<R>, label: String) -> Result<(), String> {
+async fn activate<R: Runtime>(app: AppHandle<R>, label: String) -> Result<String, String> {
     #[cfg(target_os = "ios")]
     {
         let window = app
             .get_webview_window(&label)
             .ok_or_else(|| format!("no window {label}"))?;
+        let (tx, rx) = std::sync::mpsc::channel();
         window
-            .with_webview(|webview| unsafe { ios::activate(webview.inner() as *mut objc2::runtime::AnyObject) })
+            .with_webview(move |webview| {
+                let done = unsafe { ios::activate(webview.inner() as *mut objc2::runtime::AnyObject) };
+                let _ = tx.send(done);
+            })
             .map_err(|e| e.to_string())?;
+        return rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .map(String::from)
+            .map_err(|_| "no answer from the main thread".into());
     }
     #[cfg(not(target_os = "ios"))]
-    let _ = (app, label);
-    Ok(())
+    {
+        let _ = (app, label);
+        Ok("not an iPad".into())
+    }
 }
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
@@ -154,37 +171,83 @@ mod ios {
         true
     }
 
+    /// `UISceneActivationState`: on screen, with or without the focus.
+    const FOREGROUND_ACTIVE: isize = 0;
+    const FOREGROUND_INACTIVE: isize = 1;
+
+    /// Another of the app's scenes in the foreground with the focus — the
+    /// one iPadOS brought forward for the link — on another screen than
+    /// `screen`.
+    unsafe fn active_elsewhere(app: *mut AnyObject, scene: *mut AnyObject, screen: *mut AnyObject) -> bool {
+        unsafe {
+            let set: *mut AnyObject = msg_send![app, connectedScenes];
+            if set.is_null() {
+                return false;
+            }
+            let all: *mut AnyObject = msg_send![set, allObjects];
+            let count: usize = msg_send![all, count];
+            for i in 0..count {
+                let other: *mut AnyObject = msg_send![all, objectAtIndex: i];
+                if other.is_null() || other == scene {
+                    continue;
+                }
+                let windowed: bool = msg_send![other, isKindOfClass: objc2::class!(UIWindowScene)];
+                if !windowed {
+                    continue;
+                }
+                let state: isize = msg_send![other, activationState];
+                let its: *mut AnyObject = msg_send![other, screen];
+                if state == FOREGROUND_ACTIVE && !its.is_null() && its != screen {
+                    return true;
+                }
+            }
+            false
+        }
+    }
+
     /// Ask iPadOS to show the scene `webview` (a `WKWebView`) is in, in
-    /// front: an activation request for that scene's own session.
+    /// front: an activation request for that scene's own session — unless
+    /// it is on screen already on another display than the app's active
+    /// scene, where the request would move it to that one. What was done.
     ///
     /// # Safety
     /// `webview` must be a live `WKWebView`; called on the main thread.
-    pub unsafe fn activate(webview: *mut AnyObject) {
+    pub unsafe fn activate(webview: *mut AnyObject) -> &'static str {
         if webview.is_null() {
-            return;
+            return "no web view";
         }
         unsafe {
             let window: *mut AnyObject = msg_send![webview, window];
             if window.is_null() {
-                eprintln!("scenes: the window to bring forward isn't in a window");
-                return;
+                return "not in a window";
             }
             let scene: *mut AnyObject = msg_send![window, windowScene];
-            let session: *mut AnyObject = if scene.is_null() { std::ptr::null_mut() } else { msg_send![scene, session] };
+            if scene.is_null() {
+                return "not in a scene";
+            }
             let app: *mut AnyObject = msg_send![objc2::class!(UIApplication), sharedApplication];
+            let session: *mut AnyObject = msg_send![scene, session];
             if session.is_null() || app.is_null() {
-                return;
+                return "no session";
+            }
+            let state: isize = msg_send![scene, activationState];
+            if state == FOREGROUND_ACTIVE || state == FOREGROUND_INACTIVE {
+                let screen: *mut AnyObject = msg_send![scene, screen];
+                if active_elsewhere(app, scene, screen) {
+                    return "on screen on another display: left there";
+                }
             }
             let request: *mut AnyObject =
                 msg_send![objc2::class!(UISceneSessionActivationRequest), requestWithSession: session];
             if request.is_null() {
-                return;
+                return "no activation request";
             }
             let _: () = msg_send![
                 app,
                 activateSceneSessionForRequest: request,
                 errorHandler: std::ptr::null_mut::<AnyObject>()
             ];
+            "activated"
         }
     }
 

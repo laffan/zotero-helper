@@ -525,6 +525,16 @@ one out of sight leaves it, or takes it as it comes into view, and on
 the Mac, where every window is in sight, one without focus waits a
 moment for the one with it.
 
+*A window whose page ended while on screen* (`lib/windows/restarts.ts`).
+An iPad's web view ended by iPadOS (for memory, most often) or by a
+crash just loads its page again, which looks like the viewer crashing
+and leaves nothing to go on. Each window keeps a note in localStorage
+while it is on screen — what it has open — cleared as it goes out of
+sight or is closed; a note found as a window starts says the last page
+ended in sight, and the log says so, with what was open. Quitting from
+the app switcher, or iPadOS ending the page while the app is in the
+background, happens out of sight and leaves none.
+
 *What the windows share* — loosely: each window is its own (its folder,
 selection, search, the PDF it has open, its panels), and keeps the rest
 the same as the others as it changes. The messages are one Tauri event
@@ -1155,8 +1165,12 @@ frames), so WebKit hands the native scroll view the position even when
 the page's own offset never moved. A navigation is the exception: it
 hands `place.ts` its own move made at once (an instant `goToPage`, the
 point revealed again, the annotation scrolled to), kept until the move
-has landed on an undisturbed view (no scroll for 150ms) or the reader
-takes over. While it is kept, the end of a disturbance, a scroll nobody
+has landed on an undisturbed view (no scroll for 150ms), the reader
+takes over — an input, or a layout of their own (a fit, a mode, a zoom:
+`note`) — or 4s have gone (`AGAIN_MS`: the move is for the disturbance
+that follows it, not for later; a link whose window lost focus before
+its scroll had landed used to keep it until the next tap, and a relayout
+then made it again). While it is kept, the end of a disturbance, a scroll nobody
 asked for and a relayout make that move again rather than put back the
 place it left. A link from Hush or Nudge brings the app forward, so its
 scroll to the passage fell inside the 0.7s after the return (or a
@@ -3232,7 +3246,15 @@ waits 250ms). Then:
   forward — on the Mac it raises itself; on the iPad its scene is
   activated (`tauri-plugin-scenes`' `activate`, an activation request
   for the scene's own session: tao's `set_focus` asks iPadOS for a new
-  scene on iOS 17 and later, which would open an empty window);
+  scene on iOS 17 and later, which would open an empty window). Not
+  when that scene is on screen on another display than the app's active
+  one (an external monitor under Stage Manager): an activation request
+  brings a windowed scene to the display in use, and the reader's PDF
+  window left the monitor for the iPad's screen. Shown already, it
+  follows the link where it is, and the window iPadOS brought forward to
+  take the link opens the link's `back`, so the app that asked comes
+  back to the front. A full-screen window wasn't moved even before;
+  a single window, which takes its links itself, makes no request;
 - the PDF is open nowhere, and the window that took it shows no PDF: it
   follows the link;
 - the PDF is open nowhere, and the window that took it shows another
@@ -3242,7 +3264,13 @@ waits 250ms). Then:
   followed its own (`links-ready`).
 
 Which window shows what is `lib/windows/showing.ts`: each window says
-so as its PDF changes, and asks the others as it starts. A window that
+so as its PDF changes, and asks the others as it starts. The count of
+windows with a PDF open also sets each one's share of the page-raster
+budget (`setRasterShare` in `pdfviewer/render.ts`): on the iPad the
+windows' web views share WebKit's memory for canvases, and two windows
+keeping 192 MB of pages each is more than it lets an iPad's web content
+hold — with a second window opened by a link, a fit to two or three
+pages (more pages drawn at once) is where it would give out. A window that
 went without a word (closed, or its scene discarded by iPadOS) is
 checked against the windows still open before a link is handed to it.
 Activation conditions (`UISceneActivationConditions`) are left as they
@@ -3292,6 +3320,21 @@ for its scene), links to the first PDF staying where it is, no third
 window, and the way back (its link opened, its ×, a `back` to another
 scheme refused). The scenes plugin's Rust checked for the macOS and iOS
 targets.
+
+After the second round (a crash on fit to n pages after a link; a
+windowed PDF window pulled off an external monitor): the crash wasn't
+reproduced in a browser — fit to one, two and three pages after a link,
+in the vertical, paged and side-by-side views, with the app sent away
+and back, behaved as after opening from the library. What was found and
+changed: a link's move outlived the link (above, `AGAIN_MS`), and a
+second window, which links now open, doubled what the app kept in
+canvases (`setRasterShare`); and a page ending in sight is now logged.
+If the viewer still gives out, the log after it should say whether its
+page ended (that note) or something threw. The monitor: `activate`
+leaves a window on another display where it is, and the reader is sent
+back to the app that asked — checked in a browser for the page's part
+(the plugin answering "left there"); the native check of the display
+is compiled, not run.
 
 ## Building and testing
 

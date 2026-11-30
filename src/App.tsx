@@ -20,6 +20,7 @@ import { ReaderPane } from "./components/ReaderPane";
 import { WordList } from "./components/WordList";
 import { startLinks } from "./lib/links";
 import { startWidget } from "./lib/widget";
+import { watchRestarts } from "./lib/windows/restarts";
 import { WORDS } from "./lib/words";
 import { ReadingModeExit } from "./components/ReadingModeExit";
 import { SendToHushModal } from "./components/SendToHushModal";
@@ -99,11 +100,13 @@ export default function App() {
   const kbdPane = usePane((s) => (s.shown ? s.pane : undefined));
 
   useEffect(() => {
-    // Once the library is loaded: the home-screen widget (iOS), and the
-    // links that open the app (the widget's, Hush's and Nudge's).
+    // Once the library is loaded: the home-screen widget (iOS), the
+    // links that open the app (the widget's, Hush's and Nudge's), and the
+    // note that tells of a page that ended while on screen.
     void bootstrap().then(() => {
       startWidget();
       startLinks();
+      watchRestarts();
     });
     installShortcuts();
     installHoverFocus();

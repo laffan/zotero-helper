@@ -69,8 +69,10 @@ export function createNavigator(env: NavigatorEnv) {
 
   /** A search hit or a cited passage: page index, then a point on it (0–1). */
   function revealPoint(idx: number, x: number, y: number, smooth = true): void {
-    if (smooth) env.intend(() => revealPoint(idx, x, y, false));
+    // Unfolded first: leaving the folded view is a layout of its own,
+    // which would end the move handed over below.
     env.unfold();
+    if (smooth) env.intend(() => revealPoint(idx, x, y, false));
     if (env.isPaged()) return goToPage(idx + 1, smooth);
     const w = env.getPages()[idx]?.wrapper;
     if (w) scrollToPageFraction(area, w, x, y, smooth ? "smooth" : "auto");

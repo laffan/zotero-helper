@@ -17,7 +17,11 @@
 // window's at a time: a window showing it follows the link — the window
 // that took it hands it over (`follow-link`) and has it brought forward
 // (on the iPad its scene activated: tauri-plugin-scenes; on the Mac the
-// window raises itself). Which window shows what is lib/windows/
+// window raises itself). On the iPad, a window on screen on another
+// display (an external monitor) is left there — activating it would move
+// it to the display in use — and the window iPadOS brought forward to
+// take the link hands the reader back to the app that sent it (`back`),
+// so the monitor shows the passage and the app asking stays in front. Which window shows what is lib/windows/
 // showing.ts. Otherwise the window that took it follows it when it shows
 // no PDF, and when it shows another, a new window opens on the link
 // (lib/windows/, boot "link") — which from then on is the PDF's window,
@@ -92,11 +96,22 @@ async function raise(): Promise<void> {
   }
 }
 
-/** Bring another window forward. On the iPad, its scene is activated;
- *  on the Mac the window raises itself as it takes the link. */
-function activate(label: string): void {
+/** Bring another window forward. On the iPad, its scene is activated —
+ *  unless it is on screen on another display, where it is left, and the
+ *  reader goes back to the app that sent the link (`back`). On the Mac
+ *  the window raises itself as it takes the link. */
+async function activate(label: string, target: LinkTarget): Promise<void> {
   if (!onIpad()) return;
-  invoke("plugin:scenes|activate", { label }).catch((e) => appLog("warn", `Links: ${label} could not be brought forward: ${e}`));
+  try {
+    const done = await invoke<string>("plugin:scenes|activate", { label });
+    appLog("info", `Links: ${label} — ${done}`);
+    if (done.includes("left there") && target.back) {
+      const { openUrl } = await import("@tauri-apps/plugin-opener");
+      await openUrl(target.back);
+    }
+  } catch (e) {
+    appLog("warn", `Links: ${label} could not be brought forward: ${e}`);
+  }
 }
 
 /** The link's target, parsed, with Zotero set up; else why not. */
@@ -158,7 +173,8 @@ const waiting = new Map<string, string[]>();
 /** Hand a link to the window `label` (which follows it there). */
 function handTo(label: string, url: string): void {
   announce("follow-link", { to: label, url });
-  activate(label);
+  const target = parseLink(url);
+  if (target) void activate(label, target);
 }
 
 /** Send a link where it belongs: the window showing its PDF; this one,

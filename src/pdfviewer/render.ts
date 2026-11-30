@@ -73,6 +73,19 @@ const HOLD_RETRY_MS = 120;
 
 const KEEP_BUDGET_BYTES = IS_IOS ? 192_000_000 : 512_000_000;
 const KEEP_MAX_PAGES = IS_IOS ? 24 : 48;
+
+/** How many windows of the app have a PDF open (setRasterShare, from
+ *  lib/windows/showing.ts). On the iPad their web views share WebKit's
+ *  memory for canvases, so each keeps its share of the budget: two
+ *  windows keeping 192 MB each is more than an iPad's web content is let
+ *  hold. */
+let windowsDrawing = 1;
+export function setRasterShare(n: number): void {
+  windowsDrawing = Math.max(1, Math.min(4, Math.floor(n) || 1));
+}
+const share = () => (IS_IOS ? windowsDrawing : 1);
+const keepBudget = () => KEEP_BUDGET_BYTES / share();
+const keepMax = () => Math.max(8, Math.floor(KEEP_MAX_PAGES / share()));
 /** Page renders at once — the folded view keeps to it too. */
 export const MAX_CONCURRENT_RENDERS = IS_IOS ? 1 : 2;
 
@@ -270,7 +283,7 @@ export function createPageRenderer(scrollArea: HTMLElement, env: RendererEnv) {
     }
     for (const i of decoded) if (i < first || i > last) releaseDecoded(i);
     pump();
-    if (renderedBytes > KEEP_BUDGET_BYTES * 1.5) evictOverBudget();
+    if (renderedBytes > keepBudget() * 1.5) evictOverBudget();
     scheduleIdleEvict();
     env.onUpdate?.();
   }
@@ -346,7 +359,7 @@ export function createPageRenderer(scrollArea: HTMLElement, env: RendererEnv) {
     const pages = env.getPages();
     const rendered: number[] = [];
     for (let i = 0; i < pages.length; i++) if (pages[i].rendered) rendered.push(i);
-    if (renderedBytes <= KEEP_BUDGET_BYTES && rendered.length <= KEEP_MAX_PAGES) return;
+    if (renderedBytes <= keepBudget() && rendered.length <= keepMax()) return;
     const [first, last] = lastRange;
     const rFrom = first - RENDER_BUFFER;
     const rTo = last + RENDER_BUFFER;
@@ -357,7 +370,7 @@ export function createPageRenderer(scrollArea: HTMLElement, env: RendererEnv) {
       if (i >= rFrom && i <= rTo) break;
       clearPage(i);
       count--;
-      if (renderedBytes <= KEEP_BUDGET_BYTES * 0.9 && count <= KEEP_MAX_PAGES) break;
+      if (renderedBytes <= keepBudget() * 0.9 && count <= keepMax()) break;
     }
   }
 

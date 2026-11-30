@@ -140,7 +140,7 @@ export function createPdfViewer(container: HTMLElement, opts: PdfViewerOptions =
     perSet,
     horizontal: () => layoutMode === "horizontal",
     unfold: () => (exitFolded(), magnifier.reset()),
-    intend: () => keeper.intend(),
+    intend: (again) => keeper.intend(again),
     // The thumbnail grid, if open, follows an outline entry picked.
     positioned: (idx) => progress.revealThumb(idx + 1),
   });
@@ -673,7 +673,7 @@ export function createPdfViewer(container: HTMLElement, opts: PdfViewerOptions =
     showAnnotation: (key: string): boolean => {
       const a = annotLayer.getAnnotations().find((x) => x.key === key);
       if (!a) return false;
-      keeper.intend();
+      keeper.intend(() => annotLayer.scrollToAnnotation(a));
       annotLayer.scrollToAnnotation(a);
       return true;
     },

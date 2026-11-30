@@ -1,6 +1,10 @@
 ## Default Permission
 
-Nothing for JS to call: the plugin sets up the app's scenes (iPad windows) natively.
+Let JS bring a window forward (its scene, on the iPad); the rest the plugin does natively.
+
+#### This default permission set includes the following:
+
+- `allow-activate`
 
 ## Permission Table
 
@@ -10,4 +14,30 @@ Nothing for JS to call: the plugin sets up the app's scenes (iPad windows) nativ
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`scenes:allow-activate`
+
+</td>
+<td>
+
+Enables the activate command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`scenes:deny-activate`
+
+</td>
+<td>
+
+Denies the activate command without any pre-configured scope.
+
+</td>
+</tr>
 </table>

@@ -295,10 +295,22 @@
       "type": "string",
       "oneOf": [
         {
-          "description": "Nothing for JS to call: the plugin sets up the app's scenes (iPad windows) natively.",
+          "description": "Enables the activate command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-activate",
+          "markdownDescription": "Enables the activate command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the activate command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-activate",
+          "markdownDescription": "Denies the activate command without any pre-configured scope."
+        },
+        {
+          "description": "Let JS bring a window forward (its scene, on the iPad); the rest the plugin does natively.\n#### This default permission set includes:\n\n- `allow-activate`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Nothing for JS to call: the plugin sets up the app's scenes (iPad windows) natively."
+          "markdownDescription": "Let JS bring a window forward (its scene, on the iPad); the rest the plugin does natively.\n#### This default permission set includes:\n\n- `allow-activate`"
         }
       ]
     }

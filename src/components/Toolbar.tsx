@@ -9,11 +9,13 @@ import { startPdfFetch } from "../lib/importer";
 import { closeReader } from "../lib/notes";
 import { useOutline } from "../lib/outline";
 import { toggleMeta, toggleSidebar } from "../lib/panels";
+import { returnToApp, setReturnTo, useReturnTo } from "../lib/returnLink";
 import { shortcutHint } from "../lib/shortcuts/bindings";
 import { EXPLANATIONS, QUESTIONS, useStore } from "../lib/store";
 import { WORDS } from "../lib/words";
 import {
   ArrowLeftIcon,
+  CloseIcon,
   FolderMinus,
   FolderPlus,
   GearIcon,
@@ -127,14 +129,7 @@ export function Toolbar() {
         // stays: the way back to the library, its outline (when it has
         // one), its name, and Share and Sync, scoped to its entry.
         <div className="toolbar-group toolbar-reading">
-          <button
-            className="icon-btn"
-            onClick={closeReader}
-            title="Close the PDF and bring back the library"
-            aria-label="Close the PDF"
-          >
-            <ArrowLeftIcon />
-          </button>
+          <BackButton attKey={reading.attKey} />
           <span className="toolbar-sep" />
           {hasOutline && (
             <button
@@ -319,5 +314,40 @@ export function Toolbar() {
         </button>
       </div>
     </header>
+  );
+}
+
+/** The reader's back arrow: it closes the PDF and brings back the
+ *  library — or, while the PDF is the one a link from another app (Hush,
+ *  Nudge) opened, goes back to that app (lib/returnLink.ts), drawn in the
+ *  accent with an × at its edge that makes it close the PDF again. */
+function BackButton({ attKey }: { attKey: string | null }) {
+  const to = useReturnTo((s) => (attKey && s.to?.attKey === attKey ? s.to : null));
+  if (!to) {
+    return (
+      <button className="icon-btn" onClick={closeReader} title="Close the PDF and bring back the library" aria-label="Close the PDF">
+        <ArrowLeftIcon />
+      </button>
+    );
+  }
+  return (
+    <span className="back-to-app">
+      <button
+        className="back-to-app-go"
+        onClick={() => void returnToApp()}
+        title={`Back to ${to.app}`}
+        aria-label={`Back to ${to.app}`}
+      >
+        <ArrowLeftIcon />
+      </button>
+      <button
+        className="back-to-app-x"
+        onClick={() => setReturnTo(null)}
+        title={`Stop going back to ${to.app}: the arrow closes the PDF again`}
+        aria-label={`Stop going back to ${to.app}`}
+      >
+        <CloseIcon size={10} />
+      </button>
+    </span>
   );
 }

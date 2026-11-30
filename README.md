@@ -6,7 +6,9 @@ your library with editable metadata, and provides a PDF reader with
 Zotero-compatible highlights, Apple Pencil annotations and post-its, in as
 many windows as you like. [Hush](https://github.com/laffan/hush) and
 [Nudge](https://github.com/laffan/nudge) can open their Zotero links here
-instead: the PDF opens at the cited page, downloaded first if need be.
+instead: the PDF opens at the cited page, downloaded first if need be,
+in the window already showing it (or a new one), and the back arrow
+goes back to the app the link came from.
 Optional AI helpers (Anthropic or OpenAI, with your own key) can tidy
 metadata and answer questions about papers. Designed for iPadOS (26 or later); also runs on macOS, Windows and Linux.
 

@@ -58,23 +58,30 @@ export function restoreAnchor(area: HTMLElement, pages: PageRecord[], horiz: boo
 
 /** Scroll (smoothly, top to bottom) to `top`, in PDF user space (y up),
  *  on page `p` — a little above it, so the line is not on the edge. */
-export function scrollToPagePoint(area: HTMLElement, p: PageRecord, top: number): void {
+export function scrollToPagePoint(area: HTMLElement, p: PageRecord, top: number, behavior: ScrollBehavior = "smooth"): void {
   const y = p.viewport.convertToViewportPoint(p.viewport.viewBox[0], top)[1];
   const frac = Math.max(0, Math.min(1, y / p.viewport.height));
   const wr = p.wrapper.getBoundingClientRect();
   const ar = area.getBoundingClientRect();
   const target = area.scrollTop + wr.top - ar.top + frac * wr.height - 16;
-  area.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
+  area.scrollTo({ top: Math.max(0, target), behavior });
 }
 
 /** Bring a point on a page (fractions of its width and height) into
- *  view, smoothly: centred across, a third of the way down. */
-export function scrollToPageFraction(area: HTMLElement, wrapper: HTMLElement, x: number, y: number): void {
+ *  view, smoothly unless told otherwise: centred across, a third of the
+ *  way down. */
+export function scrollToPageFraction(
+  area: HTMLElement,
+  wrapper: HTMLElement,
+  x: number,
+  y: number,
+  behavior: ScrollBehavior = "smooth",
+): void {
   const wr = wrapper.getBoundingClientRect();
   const ar = area.getBoundingClientRect();
   const left = area.scrollLeft + wr.left - ar.left + x * wr.width - area.clientWidth / 2;
   const top = area.scrollTop + wr.top - ar.top + y * wr.height - area.clientHeight / 3;
-  area.scrollTo({ left: Math.max(0, left), top: Math.max(0, top), behavior: "smooth" });
+  area.scrollTo({ left: Math.max(0, left), top: Math.max(0, top), behavior });
 }
 
 /** Bring `el` (a page, a fold) into view by scrolling the scroll area

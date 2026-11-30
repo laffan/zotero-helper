@@ -7,7 +7,11 @@
 // through a long book, a cited passage found, a page reached once the
 // PDF has loaded) — so it tells place.ts that the scrolls to come are
 // the reader's. An instant move is the layout's own (a mode switch, the
-// place put back) and says nothing.
+// place put back) and says nothing. Each navigation also hands place.ts
+// the same move made at once, which it makes again if the view is
+// disturbed before the move has landed — the app coming back as a link
+// brings it forward, a resize as panes close — rather than put back the
+// place the move left.
 import { scrollAreaTo, scrollToPageFraction, scrollToPagePoint } from "./anchor";
 import type { PageRecord } from "./types";
 
@@ -23,8 +27,9 @@ export interface NavigatorEnv {
   horizontal: () => boolean;
   /** Before a point is shown: out of the folded view, unmagnified. */
   unfold: () => void;
-  /** The reader is going somewhere: the scrolls that follow are theirs. */
-  intend: () => void;
+  /** The reader is going somewhere: the scrolls that follow are theirs;
+   *  `again` makes the same move at once. */
+  intend: (again: () => void) => void;
   /** Gone to a place on page `pageIndex` (an outline entry's). */
   positioned?: (pageIndex: number) => void;
 }
@@ -34,7 +39,7 @@ export function createNavigator(env: NavigatorEnv) {
 
   /** Page `n` (1-based) at the start of the view. */
   function goToPage(n: number, smooth = true): void {
-    if (smooth) env.intend();
+    if (smooth) env.intend(() => goToPage(n, false));
     if (env.isFolded()) return env.foldsGoToPage(n);
     const pages = env.getPages();
     let idx = Math.max(0, Math.min(n - 1, pages.length - 1));
@@ -52,19 +57,23 @@ export function createNavigator(env: NavigatorEnv) {
   function goToPosition(pageIndex: number, top: number | null): void {
     const p = env.getPages()[pageIndex];
     if (!p) return;
-    env.intend();
+    env.intend(() => {
+      const q = env.getPages()[pageIndex];
+      if (q && top != null && !env.isFolded() && !env.horizontal() && !env.isPaged()) scrollToPagePoint(area, q, top, "auto");
+      else goToPage(pageIndex + 1, false);
+    });
     env.positioned?.(pageIndex);
     if (top == null || env.isFolded() || env.horizontal() || env.isPaged()) goToPage(pageIndex + 1);
     else scrollToPagePoint(area, p, top);
   }
 
   /** A search hit or a cited passage: page index, then a point on it (0–1). */
-  function revealPoint(idx: number, x: number, y: number): void {
-    env.intend();
+  function revealPoint(idx: number, x: number, y: number, smooth = true): void {
+    if (smooth) env.intend(() => revealPoint(idx, x, y, false));
     env.unfold();
-    if (env.isPaged()) return goToPage(idx + 1);
+    if (env.isPaged()) return goToPage(idx + 1, smooth);
     const w = env.getPages()[idx]?.wrapper;
-    if (w) scrollToPageFraction(area, w, x, y);
+    if (w) scrollToPageFraction(area, w, x, y, smooth ? "smooth" : "auto");
   }
 
   return { goToPage, goToPosition, revealPoint };

@@ -11,10 +11,15 @@
     "core:webview:allow-create-webview-window",
     "dialog:default",
     "opener:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "hushwriter://*" }, { "url": "nudgewriter://*" }]
+    },
     "clipboard-manager:allow-write-text",
     "capture-view:default",
     "pencil:default",
     "status-bar:default",
-    "widget:default"
+    "widget:default",
+    "scenes:default"
   ]
 }

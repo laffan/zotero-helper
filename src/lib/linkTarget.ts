@@ -8,8 +8,10 @@
 //   Continue Reading widget opens (iOS) and Nudge sends, with any of
 //   `annotation` (an annotation's key: its page, and the viewer goes to
 //   it), `quote` (words to find and mark, searched from `page` outward,
-//   as an AI citation's are), `library` (users/ID or groups/ID) and
-//   `from` (the sending app's name, for the log).
+//   as an AI citation's are), `library` (users/ID or groups/ID), `from`
+//   (the sending app's name, for the log and the way back) and `back`
+//   (a link that brings the sending app forward again: lib/returnLink.ts;
+//   only for the schemes in RETURN_SCHEMES).
 // - Zotero's own, under this scheme: zoterohelper://open-pdf/library/
 //   items/KEY?page=N&annotation=KEY and zoterohelper://select/library/
 //   items/KEY (groups/ID in place of library for a group). Hush only has
@@ -23,6 +25,11 @@ import type { ZItem } from "./types";
 
 export const LINK_SCHEME = "zoterohelper";
 
+/** The apps a link may ask to be taken back to, by scheme: Hush and
+ *  Nudge. The same as the opener's scope in capabilities/default.json,
+ *  so the way back can never open anything else. */
+export const RETURN_SCHEMES = ["hushwriter", "nudgewriter"];
+
 export interface LinkTarget {
   item?: string;
   att?: string;
@@ -34,6 +41,8 @@ export interface LinkTarget {
    *  user's own library, whatever its ID). */
   library?: string;
   from?: string;
+  /** A link back to the sending app (RETURN_SCHEMES only). */
+  back?: string;
 }
 
 export type Resolved =
@@ -55,6 +64,16 @@ const KEY = /^[A-Z0-9]{8}$/i;
 const keyOf = (v: string | null | undefined): string | undefined =>
   v && KEY.test(v.trim()) ? v.trim().toUpperCase() : undefined;
 
+function backOf(v: string | null): string | undefined {
+  if (!v) return undefined;
+  try {
+    const u = new URL(v);
+    return RETURN_SCHEMES.includes(u.protocol.slice(0, -1).toLowerCase()) ? u.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function pageOf(v: string | null): number | undefined {
   const n = Number(v);
   return Number.isInteger(n) && n > 0 ? n : undefined;
@@ -75,6 +94,7 @@ export function parseLink(url: string): LinkTarget | null {
     annotation: keyOf(q.get("annotation")),
     quote: q.get("quote")?.trim() || undefined,
     from: q.get("from")?.trim() || undefined,
+    back: backOf(q.get("back")),
   };
   const action = u.host.toLowerCase();
   if (action === "open") {

@@ -5,7 +5,9 @@
 // panels, the PDF open at the same place), a fresh one (the app as it
 // opens), or one on a PDF found from the menu's search. iPadOS's own
 // ways — the app icon's New Window, App Exposé's "+" — open a fresh one
-// (tauri-plugin-scenes builds it).
+// (tauri-plugin-scenes builds it). A link from Hush or Nudge for a PDF,
+// while the window that takes it shows another, opens one on the link
+// (lib/links.ts).
 //
 // A window is told what to open with by its URL: `index.html#window=…`,
 // the boot below, read once as the page starts (`applyWindowBoot`, from
@@ -70,7 +72,9 @@ export interface WindowSnapshot {
 export type WindowBoot =
   | { kind: "duplicate"; snapshot: WindowSnapshot }
   /** A PDF, found from the menu's search: its entry. */
-  | { kind: "open"; itemKey: string };
+  | { kind: "open"; itemKey: string }
+  /** A zoterohelper:// link to follow (lib/links.ts). */
+  | { kind: "link"; url: string };
 
 const HASH = "window";
 
@@ -90,9 +94,10 @@ const isMobile = () =>
   /iP(hone|ad|od)/.test(navigator.userAgent) || document.documentElement.classList.contains("ipados");
 
 /** Open another window: a duplicate of this one, a fresh one (no
- *  boot), or one on a PDF. */
-export async function openWindow(boot: WindowBoot | null): Promise<void> {
-  if (!canOpenWindows) return;
+ *  boot), or one on a PDF or a link. Its label, or null when none could
+ *  be opened here. */
+export async function openWindow(boot: WindowBoot | null): Promise<string | null> {
+  if (!canOpenWindows) return null;
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
   const label = `window-${id}`;
   const url = boot ? `index.html#${HASH}=${encodeURIComponent(JSON.stringify(boot))}` : "index.html";
@@ -109,9 +114,10 @@ export async function openWindow(boot: WindowBoot | null): Promise<void> {
       /* placed where the system puts it */
     }
   }
-  appLog("info", `Opening a ${boot ? (boot.kind === "open" ? "window on a PDF" : "duplicate window") : "fresh window"} (${label})`);
+  appLog("info", `Opening a ${boot ? (boot.kind === "duplicate" ? "duplicate window" : "window on a PDF") : "fresh window"} (${label})`);
   const win = new WebviewWindow(label, opts);
   win.once("tauri://error", (e) => appLog("error", `Could not open the window: ${String(e.payload ?? e)}`));
+  return label;
 }
 
 /** The boot this window was opened with, if any. */
@@ -140,7 +146,8 @@ export function applyWindowBoot(): { afterBoot?: () => void } {
   }
   return {
     afterBoot: () => {
-      const go = () => void readItem(boot.itemKey);
+      const go = () =>
+        void (boot.kind === "link" ? import("../links").then((m) => m.followBootLink(boot.url)) : readItem(boot.itemKey));
       if (useStore.getState().library.items.length) return go();
       const off = useStore.subscribe((s) => {
         if (!s.library.items.length) return;

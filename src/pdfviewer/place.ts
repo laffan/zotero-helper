@@ -31,6 +31,16 @@
 // leaves the pages somewhere else — the view is put back on the place,
 // and the activity log says so.
 //
+// A navigation is the exception (navigate.ts: a page, a search hit, a
+// cited passage, an annotation — a link from another app is one). It
+// comes with the same move made at once, kept until the move has landed
+// on an undisturbed view or the reader takes over. While it is kept, a
+// disturbance's end, a scroll nobody asked for and a relayout make the
+// move again instead of putting back the place it left: a link that
+// brought the app forward used to scroll to its passage during the
+// return's disturbance, and the end of the disturbance put the view back
+// where the reader had been.
+//
 // After a trip away, the place is also written to the scroll area
 // again even when the page's own offset says it is there: a large PDF
 // may come back with its layers thrown away and redrawn (the pages
@@ -148,6 +158,10 @@ export function createPlaceKeeper(env: PlaceEnv) {
   let waiting = false;
   /** The disturbance under way is a return from away. */
   let returning = false;
+  /** A navigation not yet landed: its move again, made at once. */
+  let again: (() => void) | null = null;
+  let lastScroll = 0;
+  let landTimer = 0;
 
   /** Mouse and Pencil presses under way, by pointer id. */
   const pressed = new Set<number>();
@@ -158,9 +172,24 @@ export function createPlaceKeeper(env: PlaceEnv) {
 
   const disturbed = () =>
     !holding() && (hidden() || blurred || waiting || paneResizing() || performance.now() < calmAt);
-  const intend = (ms = INTENT_MS) => {
+  const intend = (ms = INTENT_MS, move?: () => void) => {
     intentUntil = Math.max(intentUntil, performance.now() + ms);
+    if (!move) return;
+    again = move;
+    landSoon();
   };
+
+  /** Let the navigation go once it has landed: no scroll for a moment,
+   *  on an undisturbed view (where its scrolls were taken as the place). */
+  function landSoon(): void {
+    window.clearTimeout(landTimer);
+    landTimer = window.setTimeout(() => {
+      landTimer = 0;
+      if (!again) return;
+      if (disturbed() || holding() || performance.now() - lastScroll < STRAY_MS) return landSoon();
+      again = null;
+    }, STRAY_MS);
+  }
 
   /** Take the place from the pages in the next frame, once a scroll or
    *  a mode change has laid them out — if the reader moved them. */
@@ -189,6 +218,7 @@ export function createPlaceKeeper(env: PlaceEnv) {
 
   /** A scroll: the reader's if they meant it, else a stray to put right. */
   function scrolled(): void {
+    lastScroll = performance.now();
     if (holding() || performance.now() < intentUntil) {
       intend(CHAIN_MS);
       meant = true;
@@ -202,7 +232,7 @@ export function createPlaceKeeper(env: PlaceEnv) {
     window.clearTimeout(strayTimer);
     strayTimer = window.setTimeout(() => {
       strayTimer = 0;
-      if (disturbed() || holding() || performance.now() < intentUntil || !place || !hasPages()) return;
+      if (disturbed() || holding() || performance.now() < intentUntil || (!place && !again) || !hasPages()) return;
       putBack("a scroll nobody asked for");
     }, STRAY_MS);
   }
@@ -210,6 +240,14 @@ export function createPlaceKeeper(env: PlaceEnv) {
   function putBack(why: string): void {
     // The view is settled at this size: scrolls at it count again.
     size = sizeNow();
+    if (again) {
+      // A navigation not yet landed: made again, and where it lands is
+      // the place.
+      again();
+      note();
+      env.log?.(`went again where the reader was taken, after ${why}`);
+      return;
+    }
     if (!place) return;
     const shown = measure();
     if (samePlace(shown, place)) return;
@@ -229,7 +267,7 @@ export function createPlaceKeeper(env: PlaceEnv) {
     // Coming back disturbs again, and so does a pane's edge let go.
     if (hidden() || blurred || paneResizing()) return;
     if (disturbed()) return disturb(0);
-    if (!place || !hasPages()) return;
+    if ((!place && !again) || !hasPages()) return;
     putBack("a disturbance");
     if (returning) resync();
     returning = false;
@@ -252,6 +290,7 @@ export function createPlaceKeeper(env: PlaceEnv) {
   // its focus events said).
   const onInput = () => {
     if (hidden()) return;
+    again = null;
     intend();
     calmAt = 0;
     blurred = false;
@@ -316,7 +355,10 @@ export function createPlaceKeeper(env: PlaceEnv) {
       return;
     }
     if (env.horizontal() && area.scrollTop) area.scrollTop = 0;
-    if (env.isPaged() && set) env.goToPage(set);
+    // A navigation not yet landed goes where it was going, not back to
+    // the set the view was on.
+    if (again) again();
+    else if (env.isPaged() && set) env.goToPage(set);
   };
   /** A resize put off until the pane's edge being dragged is let go. */
   let held = false;
@@ -383,8 +425,10 @@ export function createPlaceKeeper(env: PlaceEnv) {
     scrolled,
     /** The viewer laid the pages out anew: the place follows. */
     note,
-    /** A navigation: the scrolls that follow are the reader's. */
-    intend: () => intend(),
+    /** A navigation: the scrolls that follow are the reader's, and
+     *  `move`, the same move made at once, is made again if the view is
+     *  disturbed before it lands. */
+    intend: (move?: () => void) => intend(INTENT_MS, move),
     /** Whether the pages' offset is in doubt just now. */
     disturbed,
     /** The place for the saved view (viewState.ts): the kept one while
@@ -407,6 +451,7 @@ export function createPlaceKeeper(env: PlaceEnv) {
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
       window.clearTimeout(strayTimer);
+      window.clearTimeout(landTimer);
       if (timer) clearTimeout(timer);
       window.clearTimeout(settleTimer);
       cancelAnimationFrame(measureRaf);

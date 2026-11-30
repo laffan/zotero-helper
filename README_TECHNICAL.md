@@ -139,9 +139,13 @@ src/            React + TypeScript UI (Vite, zustand, MiniSearch)
                 followed (links); what one asks for, matched against
                 the library (linkTarget, pure)
   lib/windows/  more than one window: index (opening one — a
-                duplicate, a fresh one, one on a PDF — and what a new
-                window starts from), channel (the messages between
-                windows), shared (the stores kept in step)
+                duplicate, a fresh one, one on a PDF or a link — and
+                what a new window starts from), channel (the messages
+                between windows), shared (the stores kept in step),
+                showing (which PDF each window shows, for links)
+  lib/returnLink.ts
+                the way back to the app a link came from: the back
+                arrow's other job while that link's PDF is open
   components/   toolbar (WindowMenu, its New Window menu), sidebar,
                 virtualized item list, metadata panel
                 and its tabs (Highlights — HighlightRow, one highlight,
@@ -483,7 +487,10 @@ The header's **New Window** button, between night vision and Settings
   device (`readItem`).
 
 iPadOS's own ways to make a window (the app icon's menu, App Exposé's
-"+") open a fresh one.
+"+") open a fresh one. A link from Hush or Nudge opens one too, on the
+link, when the window that takes it shows another PDF; a later link to
+the same PDF goes to that window (see [Links from Hush and
+Nudge](#links-from-hush-and-nudge)).
 
 *How a window is opened.* As a `WebviewWindow` from the page
 (`openWindow`): on iOS Tauri (2.11 and later) asks the system for a
@@ -1145,7 +1152,17 @@ it is over, and whenever a scroll nobody asked for leaves the pages
 somewhere else, the view is put back on the place; after a trip away
 the offset is also written again (a pixel off, then back, over two
 frames), so WebKit hands the native scroll view the position even when
-the page's own offset never moved. Nothing is laid out while a pane's
+the page's own offset never moved. A navigation is the exception: it
+hands `place.ts` its own move made at once (an instant `goToPage`, the
+point revealed again, the annotation scrolled to), kept until the move
+has landed on an undisturbed view (no scroll for 150ms) or the reader
+takes over. While it is kept, the end of a disturbance, a scroll nobody
+asked for and a relayout make that move again rather than put back the
+place it left. A link from Hush or Nudge brings the app forward, so its
+scroll to the passage fell inside the 0.7s after the return (or a
+resize as the panels closed), and the end of the disturbance put the
+view back where the reader had been: a link to the PDF already open
+seemed to do nothing, and a slow passage search jumped back. Nothing is laid out while a pane's
 edge is being dragged — the notes' or the outline's, the sidebar's, the
 log's height, reading mode's docked notepad (`paneResizing` in
 `lib/dragGesture.ts`): the pages keep their size and those coming into
@@ -3175,14 +3192,18 @@ iPad alike.
   find and mark, searched from `page` outward as an AI citation's are
   (`showQuote`); Nudge sends the passage its guide cited. `library`
   (users/ID or groups/ID) is only used to explain a key that isn't
-  found; `from` names the sender in the log.
+  found; `from` names the sender in the log and on the way back; `back`
+  is the link that brings the sender forward again (see below) —
+  `hushwriter://return` or `nudgewriter://return`, and nothing else:
+  a `back` whose scheme isn't in `RETURN_SCHEMES` is dropped, and the
+  opener's scope in `capabilities/default.json` allows only those two.
 - Zotero's own links with the scheme swapped:
   `zoterohelper://open-pdf/library/items/ATTKEY?page=N&annotation=KEY`
   and `zoterohelper://select/library/items/KEY` (`groups/ID` in place
   of `library` for a group). Hush makes `zotero://` links throughout,
-  so it only swaps the scheme. As in Zotero, `page` is the PDF's page
-  number, not its printed label; a link naming an annotation goes by
-  the annotation's own page.
+  so it only swaps the scheme (and adds `from` and `back`). As in
+  Zotero, `page` is the PDF's page number, not its printed label; a
+  link naming an annotation goes by the annotation's own page.
 
 *Following one* (`src/lib/links.ts`). A key may name the entry, its PDF
 or an annotation on it: a PDF named (or the annotation's) opens; an
@@ -3193,11 +3214,53 @@ the one running, or one started for it. The PDF opens through
 `openReaderAt`: at the annotation when the viewer has it, else at the
 quoted passage, else at the page, else where it was left; a PDF not on
 this device is downloaded first (`readAttachment`, shown in the task
-tray). On the Mac the window that takes it is brought forward
+tray). On the Mac the window that follows it is brought forward
 (un-minimised, focused). A link that can't be followed — no Zotero key
 set up here, or a key in no synced entry (with a note when the link
 names another library than this app's) — says so in the log, which is
 opened.
+
+*Which window.* A PDF is one window's at a time, so a reader with
+several windows never ends up with two on the same paper because of
+links (`routeLink`). Every window hears a link; the first in sight to
+ask takes it (on the Mac, where all are in sight, one without focus
+waits 250ms). Then:
+
+- the PDF is open in the window that took it: it follows the link;
+- the PDF is open in another window: the link is handed to that window
+  (`follow-link`, over the windows' channel) and that window is brought
+  forward — on the Mac it raises itself; on the iPad its scene is
+  activated (`tauri-plugin-scenes`' `activate`, an activation request
+  for the scene's own session: tao's `set_focus` asks iPadOS for a new
+  scene on iOS 17 and later, which would open an empty window);
+- the PDF is open nowhere, and the window that took it shows no PDF: it
+  follows the link;
+- the PDF is open nowhere, and the window that took it shows another
+  PDF: a new window opens on the link (boot `link`, lib/windows/). It
+  is the PDF's window from then on. Links for the PDF that come while
+  it is still opening wait for it and are handed over once it has
+  followed its own (`links-ready`).
+
+Which window shows what is `lib/windows/showing.ts`: each window says
+so as its PDF changes, and asks the others as it starts. A window that
+went without a word (closed, or its scene discarded by iPadOS) is
+checked against the windows still open before a link is handed to it.
+Activation conditions (`UISceneActivationConditions`) are left as they
+were — every scene can and prefers to take any link. Apple documents
+them as influencing which scene takes URLs, but not how a custom-scheme
+URL from another app is matched, so the routing is done in the page,
+where it can be tested.
+
+*The way back* (`src/lib/returnLink.ts`). A link with `back` makes the
+reader's back arrow — top left, which closes the PDF — go back to the
+app that sent it, while that PDF is open in the window: drawn in the
+accent, on its tint, with an accent border, titled "Back to Nudge". An
+× at its right edge lets the way back go and makes the arrow close the
+PDF again. It also goes when another PDF (or none) is opened in the
+window, and the next link sets it anew; one without `back` (the
+widget's) clears it. Each window's own; never kept on disk. Opening the
+`back` link is all it takes: the system brings that app forward (Hush
+also shows a main window hidden in the menu bar).
 
 *Arrival.* iOS: as for the widget's links (above), through
 `tauri-plugin-widget`. macOS: the scheme is in `src-tauri/Info.plist`,
@@ -3217,6 +3280,18 @@ entry new to the library (synced, then opened) and a key in no library
 macOS and iOS targets. Not yet run on a Mac or an iPad. Doing so found
 that React's StrictMode double effect let the links start before the
 library had loaded; `bootstrap` now hands every caller the same start.
+
+Then, after the first round on an iPad: in a browser, the app sent to
+the background and brought back by a link to the PDF already open (to
+a page, and to a quoted passage), and a resize while the scroll to a
+passage was under way — each was put back on the old page before, and
+lands now; and several windows with the events, the pending link and
+the window list shared between pages — a second PDF opening a new
+window, later links to it handed to that window (the iPad path asking
+for its scene), links to the first PDF staying where it is, no third
+window, and the way back (its link opened, its ×, a `back` to another
+scheme refused). The scenes plugin's Rust checked for the macOS and iOS
+targets.
 
 ## Building and testing
 

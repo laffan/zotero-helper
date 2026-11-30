@@ -15,21 +15,51 @@
 //! `set_focus` asked for one each time it was called).
 //!
 //! Ported from Hush's `ios_scene.rs` and tauri-plugin-scene-reuse.
+//!
+//! `activate` brings one window forward, by its label: a link for a PDF
+//! another window shows is handed to that window (src/lib/links.ts), and
+//! iPadOS has to be asked to show its scene. tao's `set_focus` can't be
+//! used for it: on iOS 17 and later it asks for a new scene rather than
+//! the window's own (`UISceneSessionActivationRequest.request()`), which
+//! opens an empty window. This asks for the window's own session.
+//!
 //! Everywhere but iOS this is a no-op.
 
 use tauri::{
     plugin::{Builder, TauriPlugin},
-    Runtime,
+    AppHandle, Runtime,
 };
+#[cfg(target_os = "ios")]
+use tauri::Manager;
 
 #[cfg(target_os = "ios")]
 tauri::ios_plugin_binding!(init_plugin_scenes);
+
+/// Bring the window labelled `label` forward: on the iPad, its scene is
+/// activated (shown, in front). Elsewhere nothing — the page raises a
+/// desktop window itself.
+#[tauri::command]
+fn activate<R: Runtime>(app: AppHandle<R>, label: String) -> Result<(), String> {
+    #[cfg(target_os = "ios")]
+    {
+        let window = app
+            .get_webview_window(&label)
+            .ok_or_else(|| format!("no window {label}"))?;
+        window
+            .with_webview(|webview| unsafe { ios::activate(webview.inner() as *mut objc2::runtime::AnyObject) })
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "ios"))]
+    let _ = (app, label);
+    Ok(())
+}
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     // Windows built for the system's scenes so far.
     #[cfg(target_os = "ios")]
     let mut built = 0u32;
     Builder::new("scenes")
+        .invoke_handler(tauri::generate_handler![activate])
         .setup(|_app, _api| {
             #[cfg(target_os = "ios")]
             _api.register_ios_plugin(init_plugin_scenes)?;
@@ -122,6 +152,40 @@ mod ios {
             return false;
         }
         true
+    }
+
+    /// Ask iPadOS to show the scene `webview` (a `WKWebView`) is in, in
+    /// front: an activation request for that scene's own session.
+    ///
+    /// # Safety
+    /// `webview` must be a live `WKWebView`; called on the main thread.
+    pub unsafe fn activate(webview: *mut AnyObject) {
+        if webview.is_null() {
+            return;
+        }
+        unsafe {
+            let window: *mut AnyObject = msg_send![webview, window];
+            if window.is_null() {
+                eprintln!("scenes: the window to bring forward isn't in a window");
+                return;
+            }
+            let scene: *mut AnyObject = msg_send![window, windowScene];
+            let session: *mut AnyObject = if scene.is_null() { std::ptr::null_mut() } else { msg_send![scene, session] };
+            let app: *mut AnyObject = msg_send![objc2::class!(UIApplication), sharedApplication];
+            if session.is_null() || app.is_null() {
+                return;
+            }
+            let request: *mut AnyObject =
+                msg_send![objc2::class!(UISceneSessionActivationRequest), requestWithSession: session];
+            if request.is_null() {
+                return;
+            }
+            let _: () = msg_send![
+                app,
+                activateSceneSessionForRequest: request,
+                errorHandler: std::ptr::null_mut::<AnyObject>()
+            ];
+        }
     }
 
     /// The window for the system's `n`th scene: the app as it opens.

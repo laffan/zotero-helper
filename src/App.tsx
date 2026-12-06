@@ -20,6 +20,7 @@ import { ReaderPane } from "./components/ReaderPane";
 import { WordList } from "./components/WordList";
 import { startLinks } from "./lib/links";
 import { startWidget } from "./lib/widget";
+import { keepOpenRecord, reopenAtLaunch } from "./lib/windows/reopen";
 import { WORDS } from "./lib/words";
 import { ReadingModeExit } from "./components/ReadingModeExit";
 import { SendToHushModal } from "./components/SendToHushModal";
@@ -99,11 +100,14 @@ export default function App() {
   const kbdPane = usePane((s) => (s.shown ? s.pane : undefined));
 
   useEffect(() => {
-    // Once the library is loaded: the home-screen widget (iOS), and the
-    // links that open the app (the widget's, Hush's and Nudge's).
-    void bootstrap().then(() => {
+    // Once the library is loaded: the home-screen widget (iOS), the
+    // links that open the app (the widget's, Hush's and Nudge's), and —
+    // when no link did — the PDF the app was left on (lib/windows/
+    // reopen.ts), kept from then on.
+    void bootstrap().then(async () => {
       startWidget();
-      startLinks();
+      reopenAtLaunch(await startLinks());
+      keepOpenRecord();
     });
     installShortcuts();
     installHoverFocus();

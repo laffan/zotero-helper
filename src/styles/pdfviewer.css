@@ -30,11 +30,26 @@
   align-items: flex-start;
   align-content: flex-start;
   justify-content: center;
-  padding: 20px;
-  gap: 12px;
+  /* The room around the pages and between them, which the fit reads
+     (layout.ts spacingOf): roomy, each page on a soft shadow, in
+     reading mode; outside it, nothing around them and a hairline
+     between — on an iPad the screen is too small to spare the rest.
+     The paged view's sets have their own (pdfviewer-paged.css). */
+  --pdf-edge: 20px;
+  --pdf-gap: 12px;
+  --pdf-set-edge: 4px;
+  --pdf-set-gap: 4px;
+  padding: var(--pdf-edge);
+  gap: var(--pdf-gap);
   background: rgb(128 128 128 / 0.06);
   min-height: 0;
   min-width: 0;
+}
+.app:not(.reading-mode) .pdf-scroll-area {
+  --pdf-edge: 0px;
+  --pdf-gap: 1px;
+  --pdf-set-edge: 0px;
+  --pdf-set-gap: 1px;
 }
 .pdf-scroll-area:focus {
   outline: none;
@@ -145,6 +160,12 @@
   /* Wrappers carry explicit sizes, so full containment is safe and keeps
      a page's render/evict from invalidating its siblings. */
   contain: strict;
+}
+/* Outside reading mode, the hairline: a 1px ring round each page, so
+   two neighbours' rings meet in the 1px gap as one line, and a page at
+   the view's edge has its ring cut off there. */
+.app:not(.reading-mode) .pdf-page-wrapper {
+  box-shadow: 0 0 0 1px var(--border);
 }
 .pdf-page-canvas {
   display: block;

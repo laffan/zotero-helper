@@ -17,21 +17,21 @@
 //
 // A set is fitted to all of the view but a hair: the reading is the
 // point, so there is no frame of margin around it, and the pages of a
-// set sit a few pixels apart.
+// set sit a few pixels apart — in reading mode; outside it, none at all
+// and a hairline between (the spacing is the scroll area's CSS, which
+// layout.ts reads).
 
-/** Pages side by side within a set (pdfviewer.css matches it). */
-export const SET_GAP = 4;
-/** The room left around a set, both ways together (CSS px). */
-export const PAGED_PAD = 8;
-
-/** The scale at which a set of `n` pages fits the view, both ways. */
+/** The scale at which a set of `n` pages fits the view, both ways:
+ *  `pad` the room around the set (both sides together), `gap` between
+ *  its pages; a pixel a page spare for the rounding of their sizes. */
 export function pagedFitZoom(
   area: HTMLElement,
   page: { width: number; height: number },
   pad: number,
+  gap: number,
   n: number,
 ): number {
-  const across = (area.clientWidth - pad - (n - 1) * SET_GAP - 4) / (n * page.width);
+  const across = (area.clientWidth - pad - (n - 1) * gap - n) / (n * page.width);
   return Math.min(across, (area.clientHeight - pad) / page.height);
 }
 

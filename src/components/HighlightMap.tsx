@@ -8,9 +8,10 @@
 // (HighlightRow): a click goes to the highlight in the pages, and Copy,
 // Note and Zotero are on it as in the list.
 //
-// One bar over the canvas holds the search, the colours, ↻ and View
-// Notepad (the PDF's notepad, as a pane over the map's right —
-// MapNotepad.tsx), the search and colours being the list's own (kept per PDF), so
+// One bar over the canvas holds the search, the colours, ↻ and the
+// panes' menu (the PDF's notepad, the entry's notes and its AI
+// conversations, any of them, over the map's right — MapPanes.tsx),
+// the search and colours being the list's own (kept per PDF), so
 // the panel crosses between the two with the same ones. They work
 // differently here: neither narrows the map, which keeps still; both
 // fade what they leave out. The search also goes round its matches —
@@ -20,6 +21,7 @@
 // pan and zoom — is the PDF's, kept beside it (lib/readerUi.ts), and as
 // it was left when the map comes back.
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import { aiConnected } from "../lib/ai/models";
 import { dividerIdOf } from "../lib/dividers";
 import { attachmentName } from "../lib/collections";
 import { matchesQuery, type Annotation } from "../lib/highlights";
@@ -33,8 +35,9 @@ import { ColorSwatches, HighlightSearch, type HighlightFilter } from "./Highligh
 import { HighlightRow, useRowHover } from "./HighlightRow";
 import type { HighlightGroup } from "./HighlightsPanel";
 import { ChevronDown, ChevronUp, FitIcon, MinusIcon, PlusIcon } from "./Icons";
-import { MapNotepadPane, MapNotepadToggle, useMapNotepad } from "./MapNotepad";
+import { MapPanes, MapPanesMenu, panesShown, useMapPanes } from "./MapPanes";
 import { goToReaderPosition } from "./ReaderPane";
+import { useStore } from "../lib/store";
 
 /** The pause in typing before the map goes to the first match, ms. */
 const TYPING_MS = 250;
@@ -65,7 +68,11 @@ interface Ctx extends Props {
 
 export function HighlightMap(props: Props) {
   const { groups, sectionsFor, query, setQuery, filter, sync, openAttKey, setShownKey } = props;
-  const pad = useMapNotepad();
+  const panes = useMapPanes();
+  const aiOn = useStore((s) => aiConnected(s.settings));
+  // The entry open beside the map, whose notes and conversations the
+  // panes show.
+  const entry = useStore((s) => (s.reading ? s.library.items.find((i) => i.key === s.reading?.itemKey) : undefined));
   const hostRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef<HTMLButtonElement>(null);
@@ -119,8 +126,8 @@ export function HighlightMap(props: Props) {
           saveUi(openAttKey, { hlMap: { x: Math.round(v.x), y: Math.round(v.y), z: Math.round(v.z * 1000) / 1000 } });
         }
       },
-      // The notepad's pane, beside the canvas in the stage.
-      covered: () => host.parentElement?.querySelector<HTMLElement>(".hlmap-notepad")?.offsetWidth ?? 0,
+      // The panes' column, beside the canvas in the stage.
+      covered: () => host.parentElement?.querySelector<HTMLElement>(".hlmap-panes")?.offsetWidth ?? 0,
     });
     const saved = openAttKey ? lastUi(openAttKey).hlMap : undefined;
     if (saved) view.set(saved);
@@ -186,7 +193,7 @@ export function HighlightMap(props: Props) {
         </div>
         <ColorSwatches filter={filter} row />
         {sync}
-        {openAttKey && <MapNotepadToggle pad={pad} />}
+        {openAttKey && <MapPanesMenu panes={panes} aiOn={aiOn} />}
       </div>
       <div className="hlmap-stage">
         <div className="hlmap-canvas" ref={hostRef} onClick={bare} onPointerMove={hover} onPointerLeave={hover}>
@@ -216,7 +223,9 @@ export function HighlightMap(props: Props) {
             </button>
           </div>
         </div>
-        {openAttKey && pad.open && <MapNotepadPane attKey={openAttKey} pad={pad} />}
+        {openAttKey && entry && panesShown(panes, aiOn).length > 0 && (
+          <MapPanes attKey={openAttKey} item={entry} panes={panes} aiOn={aiOn} />
+        )}
       </div>
     </div>
   );

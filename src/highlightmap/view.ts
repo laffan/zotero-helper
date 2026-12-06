@@ -31,8 +31,8 @@ export interface MapViewEnv {
   /** The view moved; `done` once a gesture, a wheel's burst or a glide
    *  is over — the view to keep. */
   moved: (v: MapView, done: boolean) => void;
-  /** How much of the canvas's right is covered (the notepad over it,
-   *  MapNotepad.tsx), px: what is kept in view, fitted and shown keeps
+  /** How much of the canvas's right is covered (the panes over it,
+   *  MapPanes.tsx), px: what is kept in view, fitted and shown keeps
    *  to the rest. */
   covered?: () => number;
 }

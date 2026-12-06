@@ -23,7 +23,9 @@ Windows/Linux desktops too).
   annotated passages, a paged view of one to five pages at a time (with
   an adjustable reading crop), a full-screen reading mode, white-on-black
   pages in the dark theme, pinch to magnify, search, outlines and page
-  citations into the notes;
+  citations into the notes (outside reading mode the pages sit edge to
+  edge, a hairline between them; a PDF left open is opened again if
+  iPadOS ends the app in the background);
   ⌘-click (or the sentence tool) selects a whole sentence, highlights
   can run across a page break and their ends can be dragged, and
   reading mode has a notepad for the Apple Pencil (in the theme's ink
@@ -47,8 +49,9 @@ Windows/Linux desktops too).
   trackpad), in rows for the chapters and columns for the sections within
   them, a long section running on into more columns so that no chapter
   is taller than the screen; its search goes from match to match, and
-  the search and colours fade the rest. View Notepad lays the PDF's notepad over the map, and
-  its quote button links to the map's cards.
+  the search and colours fade the rest. A menu at the end of its bar lays
+  any of the PDF's notepad, the notes and the AI conversations over the
+  map, stacked; the notepad's quote button links to the map's cards.
 - **AI helpers (optional)** — tidy metadata, extract abstracts, ask
   questions of abstracts, full papers or a part of one with page-cited
   answers (a long work's text is capped at about 30K tokens; the cost

@@ -1,7 +1,7 @@
 // A view of a PDF's notepad (src/notepad/): a slim toolbar over the
 // canvas, the two one surface — reading mode's floating pad
 // (ReadingNotepad.tsx), the notes pane's lower half (NotesPanel.tsx) and
-// the pane over the Highlight Map (MapNotepad.tsx) are all this, sharing
+// the pane over the Highlight Map (MapPanes.tsx) are all this, sharing
 // one pad.
 //
 // The toolbar, from its left: the quote button and the scissors, then

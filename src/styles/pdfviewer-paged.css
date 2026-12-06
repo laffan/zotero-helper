@@ -1,15 +1,16 @@
 /* The PDF viewer's fixed (paged) view: sets of one to five pages,
    paged by snapping (src/pdfviewer/paged.ts) — and a reading crop's
    trimmed pages, which close up the same way in every view (crop.ts).
-   A set takes all of the view but PAGED_PAD, and its pages sit SET_GAP
-   (4px) apart. Four and five pages to a set (the 4 and 5 keys) have no
+   A set takes all of the view but twice --pdf-set-edge, and its pages
+   sit --pdf-set-gap apart (pdfviewer.css: 4px each in reading mode,
+   0 and 1px outside it). Four and five pages to a set (the 4 and 5 keys) have no
    button of their own; the fit-three button shows them (pdfviewer.css,
    `.pdf-fit-more`). */
 .pdf-scroll-area.pdf-paged.pdf-layout-horizontal {
   scroll-snap-type: x mandatory;
   scroll-padding-inline: var(--pdf-paged-pad, 0px);
-  padding: 4px 0;
-  gap: 4px;
+  padding: var(--pdf-set-edge) 0;
+  gap: var(--pdf-set-gap);
 }
 /* Top to bottom, a grid of rows the set's size. Padding is safe here
    (a set's room plus two pads is the view), unlike in the flex column. */
@@ -18,10 +19,10 @@
   grid-template-columns: repeat(var(--pdf-paged-cols, 1), max-content);
   justify-content: center;
   align-content: start;
-  column-gap: 4px;
+  column-gap: var(--pdf-set-gap);
   row-gap: var(--pdf-paged-gap, 24px);
-  padding-block: var(--pdf-paged-pad, 4px);
-  padding-inline: 4px;
+  padding-block: var(--pdf-paged-pad, var(--pdf-set-edge));
+  padding-inline: var(--pdf-set-edge);
   scroll-snap-type: y mandatory;
   scroll-padding-block: var(--pdf-paged-pad, 0px);
 }
@@ -62,5 +63,5 @@
 .pdf-paged-3.pdf-layout-horizontal > .pdf-page-wrapper:nth-child(3n + 1):not(:first-child),
 .pdf-paged-4.pdf-layout-horizontal > .pdf-page-wrapper:nth-child(4n + 1):not(:first-child),
 .pdf-paged-5.pdf-layout-horizontal > .pdf-page-wrapper:nth-child(5n + 1):not(:first-child) {
-  margin-left: calc(var(--pdf-paged-gap, 24px) - 4px + var(--cm-l, 0px));
+  margin-left: calc(var(--pdf-paged-gap, 24px) - var(--pdf-set-gap) + var(--cm-l, 0px));
 }

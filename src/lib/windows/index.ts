@@ -12,7 +12,8 @@
 // A window is told what to open with by its URL: `index.html#window=…`,
 // the boot below, read once as the page starts (`applyWindowBoot`, from
 // main.tsx). A web view that reloads (iPadOS reclaiming its memory)
-// opens as it was first opened.
+// opens on what it last had open (reopen.ts), or else as it was first
+// opened.
 //
 // After that each window is its own: its folder, selection, search, the
 // PDF it has open. What they share loosely is what is kept — the
@@ -27,6 +28,7 @@ import { useRecent } from "../recent";
 import { appLog, useStore } from "../store";
 import { isTauri } from "../tauri";
 import { windowLabel } from "./channel";
+import { isReload, restoreOnReload } from "./reopen";
 
 /** Whether this build can open another window (not in a plain browser). */
 export const canOpenWindows = isTauri;
@@ -133,17 +135,19 @@ function bootOf(): WindowBoot | null {
 
 /** Open what this window was opened for — before the first render, so
  *  a duplicate is drawn as its original was from the start. A PDF found
- *  from the search waits for the library (`afterBoot`). */
+ *  from the search waits for the library (`afterBoot`). A reload puts
+ *  back what the window had open since (reopen.ts) over all of it: the
+ *  rest of a duplicate's state still applies, but not its PDF, nor the
+ *  place in it the duplicate began at. */
 export function applyWindowBoot(): { afterBoot?: () => void } {
-  if (windowLabel === "main") return {};
-  const boot = bootOf();
-  if (!boot) return {};
-  if (boot.kind === "duplicate") {
+  const boot = windowLabel === "main" ? null : bootOf();
+  const reloading = isReload();
+  if (boot?.kind === "duplicate") {
     const { state, page } = boot.snapshot;
-    if (page) useRecent.setState((s) => ({ pages: { ...s.pages, [page.attKey]: page.record } }));
+    if (page && !reloading) useRecent.setState((s) => ({ pages: { ...s.pages, [page.attKey]: page.record } }));
     useStore.setState(state);
-    return {};
   }
+  if (restoreOnReload() || !boot || boot.kind === "duplicate") return {};
   return {
     afterBoot: () => {
       const go = () =>

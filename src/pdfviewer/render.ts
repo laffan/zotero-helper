@@ -13,7 +13,14 @@
 //    on every update; renders whose page left the window are cancelled.
 //  - Rendered pages are kept until a canvas-byte budget or a page-count
 //    cap is exceeded, and eviction runs only when scrolling goes idle.
+//  - And every raster held at once — drawn, waiting to be redrawn
+//    (stale), being drawn — stays under RASTER_CAP, whatever the size of
+//    the window: the pages in view share it, and room for a new raster is
+//    made, before it is allocated, from those farther from the view
+//    (rasterCap.ts: why — a window on an external monitor).
 //  - Canvas resolution is capped per page (iOS has hard canvas limits).
+//  - Going to the background lets go of all but the pages in view
+//    (`onHidden`).
 //  - `scheduleSettle()` is the crisp pass after a zoom or resize: in the
 //    meantime existing rasters are only CSS-stretched.
 //  - pdf.js keeps a drawn page's decoded images (and its operator list)
@@ -44,6 +51,7 @@
 import { penRested, WRITING_PAUSE_MS } from "../lib/penActivity";
 import { PLAIN, type Resolution } from "./magnify";
 import { adoptViewport, pageViewport } from "./pageSizes";
+import { createRasterCap } from "./rasterCap";
 import type { LayoutMode, PageRecord, PageViewport, PDFDocumentProxy, PDFPageProxy } from "./types";
 import type { RenderTask } from "pdfjs-dist";
 
@@ -71,7 +79,11 @@ export const PEN_REST_MS = WRITING_PAUSE_MS;
 /** While the pen writes, waiting renders look again this often, ms. */
 const HOLD_RETRY_MS = 120;
 
-const KEEP_BUDGET_BYTES = IS_IOS ? 192_000_000 : 512_000_000;
+const KEEP_BUDGET_BYTES = IS_IOS ? 128_000_000 : 512_000_000;
+/** Ceiling on all the page rasters held at once — stale and in flight
+ *  included — bytes (rasterCap.ts). The iPad's own screen stays under
+ *  it. */
+const RASTER_CAP = IS_IOS ? 160_000_000 : 768_000_000;
 const KEEP_MAX_PAGES = IS_IOS ? 24 : 48;
 /** Page renders at once — the folded view keeps to it too. */
 export const MAX_CONCURRENT_RENDERS = IS_IOS ? 1 : 2;
@@ -164,15 +176,26 @@ export function createPageRenderer(scrollArea: HTMLElement, env: RendererEnv) {
   let idleTimer: number | null = null;
   let geom: Geometry | null = null;
   let renderedBytes = 0;
+  // The canvases of renders under way, not yet any page's.
+  let inFlightBytes = 0;
   let queue: number[] = [];
   let inFlight = 0;
   const inFlightIdx = new Set<number>();
   let lastRange: [number, number] | null = null;
   // Pages still showing a raster that is waiting to be redrawn (see
-  // repaint) — uncounted in renderedBytes, so let go of explicitly.
+  // repaint) — uncounted in renderedBytes, so let go of explicitly;
+  // their canvasBytes still count towards RASTER_CAP.
   const stale = new Set<number>();
   // Drawn pages whose decoded images pdf.js still holds.
   const decoded = new Set<number>();
+  const rasterCap = createRasterCap(RASTER_CAP, {
+    getPages: env.getPages,
+    getScale: env.getEffectiveZoom,
+    inView: () => lastRange,
+    isStale: (i) => stale.has(i),
+    inFlightBytes: () => inFlightBytes,
+    clearPage: (i) => clearPage(i),
+  });
 
   /** Let pdf.js drop a page's decoded images and operator list (it
    *  declines while a render of the page is running — a fold's, say —
@@ -379,6 +402,7 @@ export function createPageRenderer(scrollArea: HTMLElement, env: RendererEnv) {
     p.cancelled = false;
     p.wrapper.querySelector(".pdf-page-placeholder")?.classList.add("loading");
     let canvas: HTMLCanvasElement | null = null;
+    let flight = 0;
     try {
       const page = await pdfDoc.getPage(idx + 1);
       if (env.isDestroyed() || p.cancelled || pages !== env.getPages()) return;
@@ -394,8 +418,15 @@ export function createPageRenderer(scrollArea: HTMLElement, env: RendererEnv) {
       const scale = env.getEffectiveZoom();
       const dpr = window.devicePixelRatio || 1;
       let { res, detail } = env.resolutionFor?.(idx) ?? PLAIN;
-      const cap = detail ? MAX_DETAIL_PIXELS : MAX_CANVAS_PIXELS;
-      let viewport = pageViewport(page, p, capRenderScale(scale * dpr * res, p.viewport, cap));
+      // The pages in view share RASTER_CAP, so a window of many pages, or
+      // a large one, draws each a little softer rather than run out.
+      const cap = Math.min(detail ? MAX_DETAIL_PIXELS : MAX_CANVAS_PIXELS, rasterCap.viewShare());
+      let want = capRenderScale(scale * dpr * res, p.viewport, cap);
+      const bytes = p.viewport.width * p.viewport.height * want * want * 4;
+      const room = rasterCap.roomFor(idx, bytes);
+      if (!room) return; // out of view, and no room: drawn when there is
+      if (room < bytes) want *= Math.sqrt(room / bytes);
+      let viewport = pageViewport(page, p, want);
       canvas = makeCanvas(viewport.width, viewport.height);
       if (!canvas.getContext("2d", PDFJS_CONTEXT)) {
         // WebKit's budget for all canvases is spent, and a canvas past
@@ -410,6 +441,8 @@ export function createPageRenderer(scrollArea: HTMLElement, env: RendererEnv) {
         canvas = makeCanvas(viewport.width, viewport.height);
         if (!canvas.getContext("2d", PDFJS_CONTEXT)) throw new Error(`No canvas memory for page ${idx + 1}`);
       }
+      flight = canvas.width * canvas.height * 4;
+      inFlightBytes += flight;
 
       const task = page.render({ canvas, viewport, background: "#ffffff" });
       p.renderTask = task;
@@ -463,6 +496,7 @@ export function createPageRenderer(scrollArea: HTMLElement, env: RendererEnv) {
     } catch (e) {
       if (!isCancelError(e)) console.error(`Failed to render page ${idx + 1}:`, e);
     } finally {
+      inFlightBytes -= flight;
       // A render that was cancelled or failed drops its canvas.
       if (canvas && p.canvas !== canvas) releaseCanvas(canvas);
       p.rendering = false;
@@ -490,6 +524,19 @@ export function createPageRenderer(scrollArea: HTMLElement, env: RendererEnv) {
       if (i !== keep && (i < first || i > last) && (pages[i].rendered || stale.has(i))) clearPage(i);
     }
   }
+
+  /** As the app goes to the background: every raster out of view, and
+   *  pdf.js's decoded images, let go, so the web view holds less while
+   *  iPadOS may end it for its memory (lib/windows/reopen.ts reopens the
+   *  PDF when it does). The pages in view stay, so the return shows them
+   *  at once; those around them are drawn again as it comes back. */
+  function onHidden(): void {
+    if (env.isDestroyed()) return;
+    if (document.visibilityState !== "hidden") return scheduleUpdate();
+    if (lastRange) shed(-1);
+    for (const i of [...decoded]) releaseDecoded(i);
+  }
+  document.addEventListener("visibilitychange", onHidden);
 
   function clearPage(idx: number): void {
     const p = env.getPages()[idx];
@@ -541,8 +588,9 @@ export function createPageRenderer(scrollArea: HTMLElement, env: RendererEnv) {
         clearPage(i);
         continue;
       }
+      // Out of renderedBytes, but its canvasBytes stay: the raster is
+      // still held (RASTER_CAP).
       renderedBytes -= p.canvasBytes || 0;
-      p.canvasBytes = 0;
       p.rendered = false;
       stale.add(i);
     }
@@ -578,6 +626,7 @@ export function createPageRenderer(scrollArea: HTMLElement, env: RendererEnv) {
     queue = [];
     lastRange = null;
     renderedBytes = 0;
+    inFlightBytes = 0;
     invalidateGeometry();
     if (idleTimer) clearTimeout(idleTimer);
     if (settleTimer) clearTimeout(settleTimer);
@@ -586,6 +635,7 @@ export function createPageRenderer(scrollArea: HTMLElement, env: RendererEnv) {
   }
 
   function destroy(): void {
+    document.removeEventListener("visibilitychange", onHidden);
     clearTimeout(holdTimer);
     if (updateRaf) cancelAnimationFrame(updateRaf);
     updateRaf = 0;

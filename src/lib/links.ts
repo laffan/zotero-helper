@@ -207,19 +207,22 @@ export async function followBootLink(url: string): Promise<void> {
   announce("links-ready");
 }
 
-/** The link the app was opened with, if this window is to take it. */
-async function takeLink(): Promise<void> {
-  if (document.visibilityState === "hidden") return;
+/** The link the app was opened with, if this window is to take it;
+ *  whether there was one. */
+async function takeLink(): Promise<boolean> {
+  if (document.visibilityState === "hidden") return false;
   if (!document.hasFocus()) await new Promise((r) => window.setTimeout(r, DEFER_MS));
   const url = await invoke<string | null>("plugin:widget|take_open_url").catch(() => null);
   if (url) await routeLink(url);
+  return Boolean(url);
 }
 
 let started = false;
 
-/** As the app starts (after bootstrap, so the library is loaded); once. */
-export function startLinks(): void {
-  if (started || !isTauri) return;
+/** As the app starts (after bootstrap, so the library is loaded); once.
+ *  Whether the app was opened by a link this window took. */
+export function startLinks(): Promise<boolean> {
+  if (started || !isTauri) return Promise.resolve(false);
   started = true;
   startShowing();
   startReturnTo();
@@ -232,9 +235,9 @@ export function startLinks(): void {
     for (const [attKey, o] of opening) if (o.label === m.from) opening.delete(attKey);
     for (const url of urls) handTo(m.from, url);
   });
-  void takeLink();
   void on("open-url", () => void takeLink());
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "hidden") void takeLink();
   });
+  return takeLink();
 }

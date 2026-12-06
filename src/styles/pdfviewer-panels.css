@@ -59,7 +59,10 @@
 }
 
 /* --- folded view --- */
+/* The folds keep their room in every mode (layout.ts FOLDED_PAD). */
 .pdf-scroll-area.pdf-layout-folded {
+  padding: 20px;
+  gap: 12px;
   flex-wrap: nowrap;
   flex-direction: column;
   align-items: center;

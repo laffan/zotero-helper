@@ -142,7 +142,9 @@ src/            React + TypeScript UI (Vite, zustand, MiniSearch)
                 duplicate, a fresh one, one on a PDF or a link — and
                 what a new window starts from), channel (the messages
                 between windows), shared (the stores kept in step),
-                showing (which PDF each window shows, for links)
+                showing (which PDF each window shows, for links),
+                reopen (what each window has open, put back after
+                the web view reloads or the app is launched again)
   lib/returnLink.ts
                 the way back to the app a link came from: the back
                 arrow's other job while that link's PDF is open
@@ -151,7 +153,7 @@ src/            React + TypeScript UI (Vite, zustand, MiniSearch)
                 and its tabs (Highlights — HighlightRow, one highlight,
                 HighlightFilters, the colours and the search's marks,
                 both shared with HighlightMap, the wide panel's map,
-                and MapNotepad, the notepad over it —
+                and MapPanes, the notepad, notes and AI over it —
                 PostItsPanel, the Post-its tab —
                 Notes — NotesPrompts is an
                 empty note's reading questions), reader pane (and
@@ -194,7 +196,8 @@ src/            React + TypeScript UI (Vite, zustand, MiniSearch)
                 draft and Save) and one component per section —
                 General, Zotero, Cache, AI (and its Prompts), Shortcut
   pdfviewer/    the PDF viewer beside the notes, ported from Hush (viewer,
-                render, paint (annotations into the rasters),
+                render, rasterCap (the cap on all the page rasters
+                held at once), paint (annotations into the rasters),
                 annotations, folds and foldSpecs (the regions that
                 fold), thumbnails, links, toolbar,
                 viewPrefs (the layout last chosen), viewState (each
@@ -502,8 +505,25 @@ names, or it could call nothing. What it opens on goes in its URL —
 open — read once as the page starts (`applyWindowBoot`, from
 `main.tsx`): a duplicate's state is set before the first render, so it
 is drawn as its original was from the start; an entry waits for the
-library. A web view that reloads (iPadOS reclaiming its memory) opens
-as it was first opened. The main window (`main`) has no boot.
+library. The main window (`main`) has no boot.
+
+*After the web view starts over* (`lib/windows/reopen.ts`). iPadOS takes
+memory back from an app in the background by ending its web view's
+content process, and Tauri answers by reloading the page, which boots
+the app afresh: left a while in the background, the app came back on
+the library with its PDF closed. When iPadOS ends the whole app, the
+next launch was the same. So every window writes what it has open —
+the entry, its PDF, whether reading mode is on — under its own label
+in `localStorage` (`zh-open:<label>`), as it changes, and nothing once
+the PDF is closed. A reload (the page's navigation type) puts it back
+before the first render, as a duplicate is drawn, over whatever the
+window was first opened on (a duplicate's other state still applies,
+but not the place in the PDF its snapshot began at, which Recent has
+newer). A launch puts the main window's back once the library is
+loaded — unless a link (the widget's, Hush's, Nudge's) launched the
+app, which goes where it points instead — and lets go of the other
+windows' records, from the run before. The place in the PDF, its view
+and the panels come from Recent, as whenever a PDF opens.
 
 *Scenes the system asks for* come to Rust as `RunEvent::SceneRequested`,
 with no window in them: `tauri-plugin-scenes` builds one (`window-scene-N`,
@@ -1094,6 +1114,20 @@ continuous** toggle (its icons turn with the scroll direction) chooses
 between the pages as one strip and a set at a time — one to five
 pages, as the fit buttons (and the 4 and 5 keys) say, in either scroll
 direction (`pdfviewer-paged.css`).
+*Spacing.* Outside reading mode the pages have no margin round them and
+a 1px line between them — the iPad's screen has no room to spare —
+in every view but the folded one: a 1px gap, and a 1px ring round each
+page (`--border`), so two neighbours' rings meet in the gap as one line
+and a page at the view's edge has its ring cut off. Reading mode keeps
+the roomier look: 20px round the pages, 12px between them, each on a
+soft shadow (the paged view: 4px each). The numbers are the scroll
+area's CSS (`--pdf-edge`, `--pdf-gap`, `--pdf-set-edge`,
+`--pdf-set-gap` in `pdfviewer.css`, set again under
+`.app:not(.reading-mode)`), and the fit reads them from there
+(`spacingOf` in `layout.ts`) as it lays the pages out — reading mode's
+going in or out resizes the scroll area, which lays them out again. A
+pixel a page is kept spare across, for the rounding of their sizes. The
+folded view keeps its 20px and 12px in both.
 The set is fitted whole and centred (the page indicator shows its
 range, "7–9 / 13"), and a swipe moves to the next set — left/right
 with horizontal scrolling, up/down with vertical — one set per swipe
@@ -1116,7 +1150,12 @@ out again (`watchResize` in `anchor.ts` — the browser may otherwise
 settle on the neighbouring set, and WebKit may not snap again at all,
 leaving the set off-centre); side by side, the view is never left
 scrolled vertically. Going to the background keeps the place too
-(`place.ts`). The pages' scroll offset can't be trusted then: iPadOS
+(`place.ts`) — and if iPadOS ends the web view meanwhile, the PDF is
+opened again where it was (`lib/windows/reopen.ts`, under Multiple
+windows). As the app goes, the renderer lets go of every raster out of
+view and of pdf.js's decoded images (`onHidden` in `render.ts`), so the
+web view holds less while it is away; the pages in view stay, so the
+return shows them at once. The pages' scroll offset can't be trusted then: iPadOS
 lays the app out at its multitasking sizes for its snapshots (and the
 status bar plugin toggles the band at the top as the window's geometry
 changes), the native scroll view behind the scroll area can move or
@@ -1171,7 +1210,30 @@ let go, then drawn sharp once. A quick drag used to lay them out at
 each pause of more than 80ms, and in a fitted layout draw every page in
 view again at each size on the way — in a test, 51 rasters for one drag
 back and forth across the notes' edge, against 4 now — which an iPad's
-web view, held to a budget for canvases, didn't survive. The right
+web view, held to a budget for canvases, didn't survive. *The raster
+cap* (`rasterCap.ts`): every page raster held at once — drawn, waiting
+to be redrawn, being drawn — stays under 160MB on iOS (768MB
+elsewhere), whatever the size of the window. The renderer's older budget
+(128MB on iOS) is soft: it trims pages far from the view once scrolling
+is idle, never those around it, and counted neither the rasters
+waiting to be redrawn nor renders under way. On the iPad's own screen
+that was enough; in a window on an external monitor (Stage Manager),
+three or four times the area, each page is larger, and a change of the
+pages per screen kept the old rasters, at the old zoom, beside the new
+until each was replaced — in a test with a 3008×1692pt window at 2×,
+254MB of canvas going to fit three in the paged view and 208MB in the
+continuous one, where the iPad's screen peaked at 132MB. That is the
+likeliest cause of the reader's crashes on a monitor at just those
+changes (the web view killed for its memory, and reloaded by Tauri —
+not confirmed on the device, where nothing could be measured). Now the
+pages in view share the cap (each drawn a little softer if many or
+large ones need it), and before a raster is allocated, room is made
+from those farther from the view, the farthest first; a page in view
+may also take the room of others in view that are to be redrawn anyway
+(waiting, or at another zoom — what a change of the pages per screen
+leaves). A page out of view with no room is drawn when the view comes
+to it. The same test now peaks at the cap, and the iPad's screen is
+unchanged. The right
 panel waits the same way before turning between the Highlights list
 and the map, which a drag back and forth over 600px built and took
 down each time, and the map's stacks are laid out again only when the
@@ -1942,13 +2004,13 @@ both as pointers and as gesture events; the gesture events are then only
 kept from zooming the page. The canvas keeps at least 60px of the map in
 view. At its lower right: −, the zoom (a press is 100%), + (×1.25 a
 press) and the whole map (fitted, never past 100%) — moved in beside the
-notepad's pane while it is open. A map seen for the
+panes while any is open. A map seen for the
 first time starts at its top left, as wide as fits between 50% and 100%;
 after that the view is the PDF's, kept beside it (`hlMap` in
 `lib/readerUi.ts`) and put back whenever the map comes back.
 
 *The bar* over the canvas holds the search, the colours, ↻ and, at its
-right end, View Notepad (the list's count has no place in it). The search and colours are the
+right end, the panes' menu (the list's count has no place in it). The search and colours are the
 list's own (`HighlightFilters.tsx`, kept per PDF), so the panel crosses
 between list and map with the same ones. On the map they work
 differently: neither narrows anything — the map keeps its shape, so it
@@ -1967,26 +2029,35 @@ marked. (It used to step over the cards the colours faded, so with a
 colour picked, a passage in another colour couldn't be found.) A tap on
 the bare canvas lets go of the card picked.
 
-*View Notepad* (`MapNotepad.tsx`; an icon with no words — reading mode's
-red notepad page with a white arrow pointing left across it, lit while
-the pane is open) opens the PDF's notepad as a pane over the canvas's
-right, full height — a view of the same pad (see The
-notepad), so what is gathered on the map can be written down beside it;
-its × or the button again closes it. Its scissors are off there (shown
+*The panes* (`MapPanes.tsx`; an icon with no words — reading mode's red
+notepad page with a white arrow pointing left across it, and a chevron,
+lit while any pane is shown) open a menu of three, each with a
+checkbox: **Notepad**, the PDF's notepad — a view of the same pad (see
+The notepad), so what is gathered on the map can be written down beside
+it; **Notes**, the entry's notes as in the Notes tab (`NotesPanel`,
+without its own notepad below, `padSplit` false: the notepad is a pane
+of its own here); and **AI**, the conversations about the entry as in
+its AI tab (`ItemChats`), offered only with an AI service connected. The
+menu stays open while boxes are ticked. Those checked come in over the
+canvas's right, sliding in from it, in one column, in the menu's order
+top to bottom and sharing its height; each has a × (the notepad's in
+its own bar, the others' in a bar with the pane's name), and unticking
+it does the same. The notepad's scissors are off there (shown
 faded): clipping is for the pages, and the map is what the pane lies
 beside. Its quote button links to the map's cards as well as to the
 pages: let go over a card (`highlightmap/drop.ts`, which
 `readerPlaceAt` in `ReaderPane.tsx` asks before the pages), a link to
 that highlight lands on the pad, as over the highlight on its page (a
 bookmark's card, a link to its place); the notes' link icon does the
-same. It lies over the map rather than beside
+same. The column lies over the map rather than beside
 it: the map keeps its size, but what it fits, keeps in view and glides
-a match to is the part the pane leaves (`covered` in `view.ts`). Its
+a match to is the part the column leaves (`covered` in `view.ts`). Its
 inner edge sizes it — a strip as thick as the bar that divides the notes
 from their notepad (27px with its rule), in that bar's colour — from
-240px to all but 60px of the canvas. Whether it is open, and its width, are this
-device's (`zh-hlmap-notepad`), whichever PDF is open; it follows the PDF
-to begin with, as under the notes.
+240px to all but 60px of the canvas. Which panes are shown, and the
+width, are this device's (`zh-hlmap-panes`; the notepad's pane alone was
+`zh-hlmap-notepad`, read once as the menu's first state), whichever PDF
+is open.
 
 ### AI
 
@@ -2655,7 +2726,8 @@ notes afterwards (`src/notepad/`, `NotepadBody.tsx`). It shows in three
 places, sharing one pad (`notepadFor` / `watchNotepad` in
 `model.ts`, so a change in one view redraws the others): floating over
 the pages in reading mode, in the notes pane's lower half, and over the
-Highlight Map's right (View Notepad in its bar; see Highlights).
+Highlight Map's right (the Notepad pane, from the menu at the end of
+its bar; see Highlights).
 
 **In reading mode** (`ReadingNotepad.tsx`) the closed pad is an icon, a
 filled red rectangle, at home in the next place down reading mode's
@@ -3391,6 +3463,15 @@ the app's WebKit targets have it, but a test browser may need a polyfill.
   app icon's menu opens a fresh window, that a widget tap opens its PDF
   in a window already open (not a new, empty one), and that a monitor
   plugged in mirrors rather than showing a second copy of the app.
+- Memory and reloads, checked here only in Chromium (the canvas bytes the
+  viewer holds; a page reloaded with a record kept): on a device, a
+  window on an external monitor switching fit one / two / three in both
+  views should no longer crash; Safari's Web Inspector (Develop → the
+  iPad → the app's page, Timelines → Memory) shows the canvas memory. A
+  PDF left open should come back open after the app has been ended in
+  the background — to force it, open a heavy app or two, or end the app
+  from the app switcher (a launch, not a reload: the main window
+  reopens it; a widget tap launching it goes where the widget points).
 - The capture browser works in-app on iPad via a custom plugin
   (`src-tauri/tauri-plugin-capture-view/`): a native WKWebView overlays the
   modal body, PDFs are recognized by response MIME type and downloaded

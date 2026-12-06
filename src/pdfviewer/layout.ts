@@ -3,7 +3,7 @@
 // The modes themselves — which one is on, and switching between them —
 // are viewer.ts's.
 import { cropWrapper, croppedSize, type Crop } from "./crop";
-import { pagedFitZoom, PAGED_PAD, SET_GAP, setPagedGap } from "./paged";
+import { pagedFitZoom, setPagedGap } from "./paged";
 import type { LayoutMode, PageRecord, PageViewport } from "./types";
 import { pagesAcross, type FitMode } from "./viewPrefs";
 
@@ -46,19 +46,37 @@ export function applyLayoutClasses(area: HTMLElement, s: LayoutState): void {
   if (s.crop && !s.folded) area.classList.add("pdf-cropped");
 }
 
+/** The folded view's room around its folds, both sides together
+ *  (pdfviewer-panels.css: the same in every mode). */
+const FOLDED_PAD = 40;
+
+/** The room around and between the pages, CSS px, as the scroll area's
+ *  CSS has it (pdfviewer.css): in reading mode a margin round the pages
+ *  and a gap between them; outside it none, and a hairline. Read as the
+ *  layout is worked out, so reading mode's going in or out (a resize,
+ *  place.ts) lays the pages out with its own. */
+function spacingOf(area: HTMLElement): { edge: number; gap: number; setEdge: number; setGap: number } {
+  const cs = getComputedStyle(area);
+  const px = (name: string, d: number) => {
+    const v = parseFloat(cs.getPropertyValue(name));
+    return Number.isFinite(v) ? v : d;
+  };
+  return { edge: px("--pdf-edge", 20), gap: px("--pdf-gap", 12), setEdge: px("--pdf-set-edge", 4), setGap: px("--pdf-set-gap", 4) };
+}
+
 /** CSS px per PDF unit for the mode, from the typical page's scale-1
  *  viewport (pageSizes.ts) — trimmed by a reading crop, so what is left
- *  of a page is what fits. */
+ *  of a page is what fits. A pixel a page is kept spare, for the
+ *  rounding of their sizes (sizePage). */
 export function fitZoom(area: HTMLElement, page1: PageViewport, s: LayoutState): number {
   const first = croppedSize(page1, s.crop);
-  const pad = 40;
-  const gap = 12;
-  if (s.paged) return pagedFitZoom(area, first, PAGED_PAD, s.perSet);
+  const sp = spacingOf(area);
+  if (s.paged) return pagedFitZoom(area, first, 2 * sp.setEdge, sp.setGap, s.perSet);
+  const pad = 2 * sp.edge;
   if (s.layoutMode === "vertical") {
-    const availW = area.clientWidth - pad;
-    if (s.folded) return (availW / first.width) * s.foldedZoom;
+    if (s.folded) return ((area.clientWidth - FOLDED_PAD) / first.width) * s.foldedZoom;
     const n = pagesAcross(s.fitMode);
-    return n > 1 ? (availW - gap * (n - 1) - 4) / (first.width * n) : availW / first.width;
+    return (area.clientWidth - pad - sp.gap * (n - 1) - n) / (first.width * n);
   }
   if (s.layoutMode === "horizontal") return (area.clientHeight - pad) / first.height;
   return s.fixedZoom;
@@ -97,6 +115,7 @@ export function sizePagedGap(area: HTMLElement, typical: PageViewport | null, sc
   const vp = typical ? croppedSize(typical, s.crop) : null;
   const horiz = s.layoutMode === "horizontal";
   const n = s.perSet;
-  const size = !vp ? 0 : horiz ? n * vp.width * scale + (n - 1) * SET_GAP : vp.height * scale;
+  const gap = s.paged && vp ? spacingOf(area).setGap : 0;
+  const size = !vp ? 0 : horiz ? n * vp.width * scale + (n - 1) * gap : vp.height * scale;
   setPagedGap(area, s.paged && Boolean(vp), horiz, size);
 }

@@ -14,7 +14,9 @@
 // leaves it for the pane's height. The pad is the same element through
 // all three, only placed differently, so its undo and pan carry on.
 // Whether it shows, the split and full height are this device's; full
-// screen lasts while the notes are open.
+// screen lasts while the notes are open. Over the Highlight Map
+// (MapPanes.tsx) the notes come without it (`padSplit` false): the
+// notepad is a pane of its own there.
 import { useEffect, useRef, useState } from "react";
 import { isStandaloneAttachment, pdfAttachmentOf } from "../lib/collections";
 import { localNote, noteAttachmentOf, openNote } from "../lib/notes";
@@ -120,10 +122,11 @@ function NotepadSplit({ panelRef, split, setSplit, screen, setScreen }: {
   );
 }
 
-export function NotesPanel({ item }: { item: ZItem }) {
+export function NotesPanel({ item, padSplit = true }: { item: ZItem; padSplit?: boolean }) {
   const items = useStore((s) => s.library.items);
   // The notepad belongs to the PDF open beside these notes.
-  const padKey = useStore((s) => (s.reading?.itemKey === item.key ? s.reading.attKey : null));
+  const readingKey = useStore((s) => (s.reading?.itemKey === item.key ? s.reading.attKey : null));
+  const padKey = padSplit ? readingKey : null;
   const [split, setSplitState] = useState(storedSplit);
   // The pad over the whole window, while the notes are open.
   const [screen, setScreen] = useState(false);

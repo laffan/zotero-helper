@@ -307,11 +307,36 @@ export function createReadingCrop(env: CropEnv) {
   scrollArea.addEventListener("pointerup", onPointerUp);
   scrollArea.addEventListener("pointercancel", onPointerUp);
 
-  reset.addEventListener("pointerdown", (e) => e.stopPropagation());
-  reset.addEventListener("click", () => {
+  // Reset shows only while ⌃ is held, and ⌃ with a click is a secondary
+  // click on an iPad's trackpad (and can be on a Mac): no `click`
+  // follows it, only `contextmenu` and `auxclick`. So a press of any
+  // button let go over it resets. `contextmenu` resets too (its native
+  // menu kept away), for a WebKit that sends no pointer events with a
+  // secondary click; `click` only when no pointer made it (detail 0:
+  // assistive technology) — a pressed pointer's lands here wherever it
+  // was let go, as the press is captured.
+  const resetCrop = () => {
     crop = null;
     paintVars();
+  };
+  let resetPress: number | null = null;
+  reset.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    resetPress = e.pointerId;
+    reset.setPointerCapture?.(e.pointerId);
   });
+  reset.addEventListener("pointerup", (e) => {
+    if (e.pointerId !== resetPress) return;
+    resetPress = null;
+    const r = reset.getBoundingClientRect();
+    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) resetCrop();
+  });
+  reset.addEventListener("lostpointercapture", () => (resetPress = null));
+  reset.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    resetCrop();
+  });
+  reset.addEventListener("click", (e) => e.detail === 0 && resetCrop());
 
   paintVars();
 

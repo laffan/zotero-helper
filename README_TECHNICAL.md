@@ -1457,7 +1457,10 @@ every page. Letting go of the key lays the pages out again with the
 trimmed size as their bounds, so the pages fit the view by what is left and
 the margins' room goes to the text. Holding the key again shows the pages
 whole for the next adjustment, with a **Reset Reading Crop** button over
-them. The folded view (which shows strips of the pages its own way) and
+them. Since ⌃ is held to show it, and ⌃ with a click is a secondary click
+on an iPad's trackpad (no `click` follows, only `contextmenu` and
+`auxclick`), the button resets on a press of any button let go over it,
+or on a `contextmenu`, not on `click`. The folded view (which shows strips of the pages its own way) and
 the thumbnails always show whole pages. The trim is kept with the PDF's view
 (`SavedView.crop`), on this device; the file is never touched.
 

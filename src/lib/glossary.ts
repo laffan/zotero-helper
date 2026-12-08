@@ -14,12 +14,18 @@
 // change of colour in Settings makes the glossary out of date the same
 // way: it was made from the old colour's highlights.
 //
+// A term the work attributes to someone else ("Moretti's distant
+// reading", a citation after the definition) carries that attribution.
+// Every term is in Words too (lib/words.ts), its source link going to
+// the highlight: added, changed and taken away with the glossary.
+//
 // The app's own: `glossaries.json` in its data folder
 // (src-tauri/src/glossaries.rs), loaded at startup and written a moment
 // after each change; the other windows read it again once written.
 import { create } from "zustand";
-import { annotatableAttachments, annotationIndexFor, type Annotation } from "./highlights";
+import { annotatableAttachments, annotationIndexFor, annotationPosition, type Annotation } from "./highlights";
 import { creatorSummary, itemTitle, yearOf } from "./collections";
+import { setGlossaryWords } from "./words";
 import { appLog, useStore } from "./store";
 import { invoke, isTauri } from "./tauri";
 import type { ZItem } from "./types";
@@ -31,6 +37,9 @@ export interface GlossaryEntry {
   definition: string;
   /** The highlights it rests on. */
   keys: string[];
+  /** Whom the work credits with the term or its sense, when it does:
+   *  "Moretti (2000)". */
+  attribution?: string;
 }
 
 export interface Glossary {
@@ -81,6 +90,39 @@ function put(g: Glossary | null, itemKey: string): void {
 
 export function removeGlossary(itemKey: string): void {
   put(null, itemKey);
+  setGlossaryWords(itemKey, []);
+}
+
+/** An entry's definition with its attribution, as Words shows it:
+ *  plain text, its emphasis dropped. */
+export function withAttribution(e: GlossaryEntry): string {
+  const plain = e.definition.replace(/\*\*(.+?)\*\*/g, "$1").replace(/(^|\W)[*_](.+?)[*_](?=\W|$)/g, "$1$2").replace(/`([^`]+)`/g, "$1");
+  return e.attribution ? `${plain} — ${e.attribution}` : plain;
+}
+
+/** An entry's glossary into Words as it stands — for one made before
+ *  its terms went there. */
+export function syncGlossaryWords(item: ZItem): void {
+  const g = glossaryOf(useGlossaries.getState().list, item.key);
+  if (!g) return;
+  const { library } = useStore.getState();
+  toWords(item, g.entries, definitionHighlights(library.items, item, g.color));
+}
+
+/** The glossary's terms into Words, each at the first of its
+ *  highlights. */
+function toWords(item: ZItem, entries: GlossaryEntry[], highlights: Annotation[]): void {
+  const byKey = new Map(highlights.map((a) => [a.key, a]));
+  const title = itemTitle(item);
+  setGlossaryWords(
+    item.key,
+    entries.flatMap((e) => {
+      const a = e.keys.map((k) => byKey.get(k)).find(Boolean);
+      if (!a) return [];
+      const pageIndex = annotationPosition(a)?.pageIndex ?? (parseInt(a.pageLabel, 10) || 1) - 1;
+      return [{ word: e.term, definition: withAttribution(e), itemKey: item.key, attKey: a.attKey, page: pageIndex + 1, title, context: a.text, annotation: a.key }];
+    }),
+  );
 }
 
 /** What a highlight says, as the glossary records it. */
@@ -132,7 +174,8 @@ function parseEntries(text: string, known: Set<string>): GlossaryEntry[] {
     const term = String(e?.term ?? "").trim();
     const definition = String(e?.definition ?? "").trim();
     const keys = (Array.isArray(e?.ids) ? e.ids : []).map(String).filter((k) => known.has(k));
-    return term && definition && keys.length ? [{ term, definition, keys }] : [];
+    const attribution = String(e?.attribution ?? "").trim();
+    return term && definition && keys.length ? [{ term, definition, keys, ...(attribution ? { attribution } : {}) }] : [];
   });
 }
 
@@ -147,6 +190,7 @@ function merge(old: GlossaryEntry[], fresh: GlossaryEntry[]): GlossaryEntry[] {
     const same = out.find((e) => norm(e.term) === norm(f.term));
     if (same) {
       same.definition = f.definition;
+      if (f.attribution) same.attribution = f.attribution;
       same.keys = [...new Set([...same.keys, ...f.keys])];
     } else out.push(f);
   }
@@ -181,6 +225,7 @@ export async function buildGlossary(item: ZItem, rebuild = false): Promise<void>
   }
   const entries = merge(base, fresh);
   put({ itemKey: item.key, color: glossaryColor.toLowerCase(), entries, sources, updatedMs: Date.now() }, item.key);
+  toWords(item, entries, now);
   appLog("info", `Glossary of “${itemTitle(item)}”: ${entries.length} term${entries.length === 1 ? "" : "s"}`);
 }
 
@@ -189,8 +234,8 @@ function askFor(item: ZItem, passages: Annotation[], existing: GlossaryEntry[]):
   const work = [itemTitle(item), creatorSummary(item), yearOf(item)].filter(Boolean).join(" — ");
   const lines = [`Work: ${work}`, ""];
   if (existing.length) {
-    lines.push("Existing terms (term: definition):");
-    for (const e of existing) lines.push(`- ${e.term}: ${e.definition}`);
+    lines.push("Existing terms (term: definition [attribution]):");
+    for (const e of existing) lines.push(`- ${e.term}: ${e.definition}${e.attribution ? ` [${e.attribution}]` : ""}`);
     lines.push("");
   }
   lines.push("Highlighted passages:");
@@ -207,7 +252,8 @@ export function glossaryMarkdown(item: ZItem, g: Glossary, pages: (key: string) 
   const out = [`# Glossary — ${head ? `${head}, ` : ""}${itemTitle(item)}`, ""];
   for (const e of g.entries) {
     const p = [...new Set(e.keys.map(pages).filter(Boolean))];
-    out.push(`**${e.term}** — ${e.definition}${p.length ? ` (p. ${p.join(", ")})` : ""}`, "");
+    const refs = [e.attribution, p.length && `p. ${p.join(", ")}`].filter(Boolean).join("; ");
+    out.push(`**${e.term}** — ${e.definition}${refs ? ` (${refs})` : ""}`, "");
   }
   return out.join("\n").trimEnd() + "\n";
 }

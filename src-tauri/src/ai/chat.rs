@@ -82,9 +82,13 @@ manner, faithful to the passage: paraphrase it, keep the author's distinctions, 
 passage doesn't say. A passage that defines several terms gives several entries; several passages \
 about one term give one entry listing all their ids. Leave out passages that define nothing. When a \
 term is among the existing terms the message lists, use that exact spelling, and write a definition \
-that takes in both the existing one (given) and the new passages. Return JSON only, no prose: \
-{\"entries\": [{\"term\": \"...\", \"definition\": \"...\", \"ids\": [\"...\"]}]}. Definitions may \
-use Markdown emphasis.";
+that takes in both the existing one (given) and the new passages. When the passage credits the \
+term or its sense to another author or work (\"Moretti's distant reading\", \"as Foucault defines \
+it\", a citation such as (Smith 2003) or a footnote naming a source), give that as the entry's \
+attribution, as short as a citation: \"Moretti (2000)\", \"Foucault\"; take it only from the \
+passage, and leave it out when the passage credits no one. Return JSON only, no prose: \
+{\"entries\": [{\"term\": \"...\", \"definition\": \"...\", \"attribution\": \"...\", \"ids\": \
+[\"...\"]}]}. Definitions may use Markdown emphasis.";
 
 const TITLE_SYSTEM: &str = "You name conversations. Given the first question and answer of a \
 chat about a set of scholarly works, return JSON {\"title\": \"...\"} with a title of at most six \

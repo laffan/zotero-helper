@@ -1,6 +1,5 @@
 /* The details panel's Glossary tab (GlossaryPanel.tsx): a dictionary —
-   terms in a serif, bold, run in with their definitions, under the
-   letters they begin with. */
+   terms in bold, run in with their definitions. */
 .gloss {
   display: flex;
   flex-direction: column;
@@ -52,24 +51,14 @@
   margin: 8px 0 0;
 }
 .gloss-list {
-  padding: 4px 14px 24px;
-}
-.gloss-letter {
-  margin: 14px 0 6px;
-  padding-bottom: 2px;
-  border-bottom: 1px solid var(--border);
-  font-family: var(--serif);
-  font-size: calc(15px * var(--font-scale));
-  font-weight: 600;
-  color: var(--text-dim);
+  padding: 12px 14px 24px;
 }
 .gloss-entry {
   margin: 0 0 10px;
   /* A hanging indent, as a dictionary sets its entries. */
   padding-left: 14px;
   text-indent: -14px;
-  font-family: var(--serif);
-  font-size: calc(14px * var(--font-scale));
+  font-size: calc(13px * var(--font-scale));
   line-height: 1.5;
   color: var(--text);
 }
@@ -81,11 +70,15 @@
 }
 .gloss-pages {
   margin-left: 6px;
-  font-family: var(--sans);
   font-size: calc(11px * var(--font-scale));
-  white-space: nowrap;
+}
+.gloss-attr {
+  margin-right: 8px;
+  color: var(--text-dim);
+  font-style: italic;
 }
 .gloss-pages .link-btn {
   margin-right: 6px;
+  white-space: nowrap;
   text-indent: 0;
 }

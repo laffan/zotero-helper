@@ -565,6 +565,16 @@
   font-size: calc(14px * var(--font-scale));
   font-weight: 600;
 }
+.word-row-tag {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--panel-alt);
+  color: var(--text-dim);
+  font-size: calc(10px * var(--font-scale));
+  font-weight: 500;
+  vertical-align: 1px;
+}
 .word-row-def {
   margin: 2px 0 4px;
   color: var(--text);

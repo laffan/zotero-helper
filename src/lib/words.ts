@@ -27,6 +27,11 @@ export interface WordEntry {
    *  there; absent for one looked up from a highlight's editor, and for
    *  words kept before the marks. */
   place?: { pageIndex: number; rects: number[][] };
+  /** A term from an entry's Glossary (lib/glossary.ts): that entry's
+   *  key. Added and taken away with the glossary, never by hand. */
+  glossary?: string;
+  /** The highlight it was read in, which its source link goes to. */
+  annotation?: string;
 }
 
 /** The sidebar's Words, beside Questions and Recent. */
@@ -65,6 +70,23 @@ export function addWord(entry: Omit<WordEntry, "id" | "createdMs">): void {
   const rest = useWords.getState().list.filter((w) => !(w.word.toLowerCase() === key && w.attKey === entry.attKey));
   const id = `word-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   useWords.setState({ list: [{ ...entry, id, createdMs: Date.now() }, ...rest] });
+  save();
+}
+
+/** The words of an entry's glossary, as it now has them: those it no
+ *  longer has go, new ones come in, and those it kept keep their id and
+ *  date. */
+export function setGlossaryWords(itemKey: string, entries: Omit<WordEntry, "id" | "createdMs" | "glossary">[]): void {
+  const list = useWords.getState().list;
+  const old = new Map(list.filter((w) => w.glossary === itemKey).map((w) => [w.word.toLowerCase(), w]));
+  const now = Date.now();
+  const mine = entries.map((e, i): WordEntry => {
+    const was = old.get(e.word.toLowerCase());
+    return { ...e, glossary: itemKey, id: was?.id ?? `word-g-${now}-${i}-${Math.random().toString(36).slice(2, 6)}`, createdMs: was?.createdMs ?? now };
+  });
+  const same = (a: WordEntry[], b: WordEntry[]) => JSON.stringify(a) === JSON.stringify(b);
+  if (same(mine, [...old.values()])) return;
+  useWords.setState({ list: [...list.filter((w) => w.glossary !== itemKey), ...mine] });
   save();
 }
 

@@ -2337,14 +2337,21 @@ panel has a Glossary tab (when it has a glossary, highlights to make one
 from, or its PDF open): the terms its highlights in the *definition
 colour* define — blue unless changed in Settings → AI → Glossary
 (`glossaryColor`, this device's, the same in every window) — set as a
-dictionary: alphabetical under their letters, the term in bold, run in
-with its definition as the work gives it, then the pages it was defined
-on, each going to its highlight in the PDF (`GlossaryPanel.tsx`). Make
+dictionary: alphabetical, the term in bold, run in with its definition
+as the work gives it, then whom the work credits with it, when it does
+("Moretti (2000)" — the AI takes this from the passage only), and the
+pages it was defined on, each going to its highlight in the PDF
+(`GlossaryPanel.tsx`). Make
 Glossary sends the highlights (their text, page and comment — a comment
 can name the term a highlight defines) to the Look-up model, in the
 backend's "glossary" mode, whose system prompt asks for JSON entries —
-term, definition, the highlights' ids — and for nothing the passages
-don't say; a highlight that defines nothing gives no entry.
+term, definition, attribution, the highlights' ids — and for nothing
+the passages don't say; a highlight that defines nothing gives no entry.
+Every term is in **Words** too, tagged Glossary, its source link going
+to its highlight (`setGlossaryWords` in `lib/words.ts`): put there,
+changed and taken away as the glossary is made, updated or rebuilt —
+not by hand, so it has no Remove — and, for a glossary made before
+this, as its tab is shown.
 
 A glossary keeps the text of every highlight it was made from
 (`lib/glossary.ts`), so the tab can say what has changed since: "2 new

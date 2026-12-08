@@ -1,15 +1,16 @@
 // The details panel's Glossary tab (AI connected): the entry's terms as
 // its definition-coloured highlights define them (lib/glossary.ts), set
-// as a dictionary — alphabetical, under their letters, each with the
-// pages it was defined on, which go to the highlight in the PDF. Above
+// as a dictionary — alphabetical, each with whom the work credits it to
+// (when it does) and the pages it was defined on, which go to the
+// highlight in the PDF. Above
 // them, what has changed since it was made, and Update; Rebuild reads
 // every highlight afresh, Copy takes it as Markdown. A filter box
 // narrows the terms once there are enough to need it.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Markdown from "react-markdown";
 import { copyText } from "../lib/clipboard";
 import {
-  buildGlossary, changesSince, definitionHighlights, glossaryMarkdown, glossaryOf, useGlossaries,
+  buildGlossary, changesSince, definitionHighlights, glossaryMarkdown, glossaryOf, syncGlossaryWords, useGlossaries,
   type GlossaryEntry,
 } from "../lib/glossary";
 import { annotationPosition, colorName, type Annotation } from "../lib/highlights";
@@ -43,8 +44,9 @@ function Entry({ e, byKey, item }: { e: GlossaryEntry; byKey: Map<string, Annota
       <span className="gloss-def">
         <Definition text={e.definition} />
       </span>
-      {pages.size > 0 && (
+      {(e.attribution || pages.size > 0) && (
         <span className="gloss-pages">
+          {e.attribution && <span className="gloss-attr" title="Whom the work credits">{e.attribution}</span>}
           {[...pages].map(([label, a]) => {
             const page = annotationPosition(a)?.pageIndex;
             return (
@@ -76,6 +78,10 @@ export function GlossaryPanel({ item }: { item: ZItem }) {
   const now = useMemo(() => definitionHighlights(items, item, color), [items, item, color]);
   const byKey = useMemo(() => new Map(now.map((a) => [a.key, a])), [now]);
   const changes = g ? changesSince(g, now, color) : null;
+  // Its terms in Words, for a glossary made before they went there.
+  useEffect(() => {
+    if (g) syncGlossaryWords(item);
+  }, [g, item]);
 
   const run = (rebuild: boolean) => {
     setError(null);
@@ -94,13 +100,6 @@ export function GlossaryPanel({ item }: { item: ZItem }) {
 
   const q = query.trim().toLowerCase();
   const shown = (g?.entries ?? []).filter((e) => !q || e.term.toLowerCase().includes(q) || e.definition.toLowerCase().includes(q));
-  const letters: [string, GlossaryEntry[]][] = [];
-  for (const e of shown) {
-    const l = /\p{L}/u.test(e.term[0] ?? "") ? e.term[0].toLocaleUpperCase() : "#";
-    const last = letters[letters.length - 1];
-    if (last?.[0] === l) last[1].push(e);
-    else letters.push([l, [e]]);
-  }
 
   const n = now.length;
   const highlights = `${n} ${colorName(color)} highlight${n === 1 ? "" : "s"}`;
@@ -170,13 +169,8 @@ export function GlossaryPanel({ item }: { item: ZItem }) {
       )}
       {g && g.entries.length === 0 && !busy && <div className="gloss-empty">None of the highlights defines a term.</div>}
       <div className="gloss-list">
-        {letters.map(([l, list]) => (
-          <section key={l}>
-            <div className="gloss-letter">{l}</div>
-            {list.map((e) => (
-              <Entry key={e.term} e={e} byKey={byKey} item={item} />
-            ))}
-          </section>
+        {shown.map((e) => (
+          <Entry key={e.term} e={e} byKey={byKey} item={item} />
         ))}
       </div>
     </div>

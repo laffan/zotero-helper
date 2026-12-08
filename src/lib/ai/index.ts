@@ -155,12 +155,12 @@ export async function tidyItems(keys: string[]): Promise<void> {
 }
 
 /** LiteParse text of the first pages of the item's PDF, or null when it
- *  has no PDF / download / parsing fails. */
-async function firstPagesText(item: ZItem): Promise<string | null> {
+ *  has no PDF / download / parsing fails. `who` begins its log lines. */
+export async function firstPagesText(item: ZItem, who = "Get Abstract"): Promise<string | null> {
   const att = pdfAttachmentOf(useStore.getState().library.items, item.key);
   if (!att) return null;
   try {
-    appLog("info", `Get Abstract: reading PDF of “${label(item)}”…`);
+    appLog("info", `${who}: reading PDF of “${label(item)}”…`);
     // Lazy import: the LiteParse WASM is ~5 MB and only needed here.
     const [{ extractFirstPagesText }, bytes] = await Promise.all([
       import("../pdfText"),
@@ -169,7 +169,7 @@ async function firstPagesText(item: ZItem): Promise<string | null> {
     const text = await extractFirstPagesText(bytes);
     return text || null;
   } catch (e) {
-    appLog("warn", `Get Abstract: PDF parsing failed (${e})`);
+    appLog("warn", `${who}: PDF parsing failed (${e})`);
     return null;
   }
 }

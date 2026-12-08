@@ -295,6 +295,17 @@ async fn ai_get_abstract(
     ai::get_abstract(&app, &state, item, page_text).await
 }
 
+/// "Fill from PDF": the work's metadata as its first pages state it.
+#[tauri::command]
+async fn ai_metadata_from_text(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    item: Value,
+    page_text: String,
+) -> Result<Value> {
+    ai::metadata_from_text(&app, &state, item, page_text).await
+}
+
 /// One turn of a conversation, sent back with every request (the providers are
 /// stateless). `mode` "explain" is the reader's explainer, "define" its look-up.
 #[tauri::command]
@@ -548,6 +559,7 @@ pub fn run() {
             discard_temp_file,
             ai_tidy_item,
             ai_get_abstract,
+            ai_metadata_from_text,
             ai_chat,
             ai_chat_title,
             ai_count_tokens,

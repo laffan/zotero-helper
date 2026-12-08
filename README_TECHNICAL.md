@@ -61,7 +61,8 @@ src/            React + TypeScript UI (Vite, zustand, MiniSearch)
                 catalog and its prices (models), gathering works to ask
                 about (context), conversations (chat), the reader's
                 explainer of a passage (explain) and look-up (lookup),
-                their editable prompts (prompts), export, the
+                their editable prompts (prompts), an entry's metadata
+                read off its PDF (fillMetadata), export, the
                 explainer contexts the provider still has cached
                 (contextCache),
                 clarifications (threads: a passage of an answer asked
@@ -826,7 +827,21 @@ keeps for one; it lists under its filename when it has no title.
 **The details panel reads as a record.** Fields show their values as
 text — the abstract in full, not squeezed into a five-row textarea —
 and hovering a field's label reveals a small **Edit** link that swaps
-just that field for an input. Save is still the single commit point.
+just that field for an input; **Edit All**, beside the item type, opens
+every field at once. Save is still the single commit point. Pointed at
+(or always, where there is nothing to hover with), a value shows a
+**Copy** button; the URL is a link that opens in the browser
+(`ItemEditor.tsx`).
+
+**Fill from PDF** — with an AI key set and a PDF attached, the button
+beside Edit All parses the PDF's first pages locally (as Get Abstract
+does) and has the model read the work's own metadata off them: title,
+authors, date, journal, volume/issue/pages, identifiers, publisher,
+abstract (`lib/ai/fillMetadata.ts` → `ai_metadata_from_text` in
+`ai/tidy.rs`, on the Tidy Metadata model). Only fields the item type
+has, and only non-empty answers, are taken. They go into the *draft*,
+not Zotero: each field it changed gets a rule down its side and a
+"from PDF · Undo" note that puts back what the entry had, until Save.
 
 **What we have for each entry** — two marker columns at the right of the
 item list: one for a PDF attachment, one for an abstract on record. Both

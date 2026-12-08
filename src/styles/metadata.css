@@ -94,6 +94,89 @@
 .meta-edit:hover {
   text-decoration: underline;
 }
+.meta-edit:disabled {
+  color: var(--text-dim);
+  text-decoration: none;
+}
+
+/* --- Edit All and Fill from PDF, beside the item type --- */
+.meta-type-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  padding-left: 10px;
+}
+.meta-type-row .meta-edit {
+  opacity: 1;
+}
+.meta-type-row .meta-key {
+  margin-left: 10px;
+}
+.meta-fill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.meta-fill-note {
+  font-size: calc(11px * var(--font-scale));
+  color: var(--text-dim);
+}
+/* A field Fill from PDF changed, until Save: a rule down its left side
+   and a "from PDF · Undo" note on its label. */
+.meta-field.filled {
+  border-left: 2px solid var(--accent);
+  padding-left: 8px;
+  margin-left: -10px;
+}
+.meta-filled {
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--accent);
+  margin-left: auto;
+}
+.meta-filled .meta-undo {
+  opacity: 1;
+}
+
+/* --- Copy, on a value, and the URL as a link --- */
+.meta-copy {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 6px;
+  padding: 2px;
+  border-radius: 3px;
+  color: var(--text-dim);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.meta-field:hover .meta-copy,
+.meta-copy.shown,
+.meta-copy:focus-visible {
+  opacity: 1;
+}
+.meta-copy:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.meta-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 2px;
+}
+.meta-link:hover {
+  text-decoration-color: var(--accent);
+}
+/* Where there is nothing to hover with, the Edit links and Copy
+   buttons stay on show. */
+@media (hover: none) {
+  .meta-edit,
+  .meta-copy {
+    opacity: 1;
+  }
+}
 
 /* --- Read view of a value --- */
 .meta-value {

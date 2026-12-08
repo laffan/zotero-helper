@@ -22,7 +22,7 @@ mod tidy;
 
 pub use chat::{chat, count_tokens, title, ChatReply, TokenCount};
 pub use models::{list_models, ListedModel};
-pub use tidy::{get_abstract, tidy_item};
+pub use tidy::{get_abstract, metadata_from_text, tidy_item};
 
 use crate::state::AppState;
 use crate::{Error, Result};

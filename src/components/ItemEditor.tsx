@@ -12,13 +12,25 @@
 // the part that reads. Fields are separated by space, not by rules.
 //
 // Save is still the one commit point: editing a field only changes the
-// draft, and nothing reaches Zotero until Save.
+// draft, and nothing reaches Zotero until Save. Edit All opens every
+// field at once. With an AI service connected and a PDF attached, Fill
+// from PDF reads the work's metadata off its first pages
+// (lib/ai/fillMetadata.ts) into the draft: each field it changed is
+// marked, with an Undo of its own, until Save.
+//
+// Pointed at, a value offers a Copy button (always shown where there is
+// no pointer to hover with); the URL is a link, opened in the browser.
 import { useEffect, useRef, useState } from "react";
 import { saveItemEdits } from "../lib/actions";
-import { appLog } from "../lib/store";
+import { readMetadataFromPdf } from "../lib/ai/fillMetadata";
+import { aiConnected } from "../lib/ai/models";
+import { copyText } from "../lib/clipboard";
+import { pdfAttachmentOf } from "../lib/collections";
+import { appLog, useStore } from "../lib/store";
+import { isTauri } from "../lib/tauri";
 import { type ZCreator, type ZItem } from "../lib/types";
 import { AttachmentList } from "./AttachmentList";
-import { CloseIcon, Spinner } from "./Icons";
+import { CheckIcon, CloseIcon, CopyIcon, Sparkles, Spinner } from "./Icons";
 
 const EDITABLE_FIELDS: { id: string; label: string; multiline?: boolean }[] = [
   { id: "date", label: "Date" },
@@ -39,17 +51,20 @@ const EDITABLE_FIELDS: { id: string; label: string; multiline?: boolean }[] = [
 
 /** A field's label plus its Edit/Done link. The link is invisible until
  *  the label is hovered, so the panel reads as prose — except where
- *  there is no pointer to hover with, and on the field being edited. */
+ *  there is no pointer to hover with, and on the field being edited.
+ *  A field Fill from PDF changed says so, with its Undo (`onUndo`). */
 function FieldHead({
   label,
   editing,
   onToggle,
   extra,
+  onUndo,
 }: {
   label: string;
   editing: boolean;
   onToggle: () => void;
   extra?: React.ReactNode;
+  onUndo?: () => void;
 }) {
   return (
     <div className={`meta-field-head ${editing ? "editing" : ""}`}>
@@ -57,17 +72,67 @@ function FieldHead({
       <button className="meta-edit" onClick={onToggle}>
         {editing ? "Done" : "Edit"}
       </button>
+      {onUndo && (
+        <span className="meta-filled">
+          from PDF ·{" "}
+          <button className="meta-edit meta-undo" onClick={onUndo} title="Put back what the entry had">
+            Undo
+          </button>
+        </span>
+      )}
       {extra}
     </div>
   );
 }
 
+function openLink(url: string): void {
+  if (!isTauri) {
+    window.open(url, "_blank", "noopener");
+    return;
+  }
+  void import("@tauri-apps/plugin-opener")
+    .then(({ openUrl }) => openUrl(url))
+    .catch((e) => appLog("warn", `Could not open ${url}: ${e}`));
+}
+
 /** Read view of a value. An empty field still gets a row, so it stays
- *  somewhere you can hover and fill in. */
-function ReadValue({ value, block }: { value: string; block?: boolean }) {
+ *  somewhere you can hover and fill in. A value can be copied; a web
+ *  address (`link`) is opened. */
+function ReadValue({ value, block, link }: { value: string; block?: boolean; link?: boolean }) {
+  const [copied, setCopied] = useState<boolean | null>(null);
   if (!value.trim()) return <span className="meta-value empty">—</span>;
+  const href = link && /^https?:\/\//i.test(value.trim()) ? value.trim() : null;
+  const copy = () =>
+    void copyText(value).then((ok) => {
+      setCopied(ok);
+      window.setTimeout(() => setCopied(null), 1200);
+    });
   return (
-    <span className={`meta-value ${block ? "block" : ""}`}>{value}</span>
+    <span className={`meta-value ${block ? "block" : ""}`}>
+      {href ? (
+        <a
+          className="meta-link"
+          href={href}
+          onClick={(e) => {
+            e.preventDefault();
+            openLink(href);
+          }}
+          title="Open in the browser"
+        >
+          {value}
+        </a>
+      ) : (
+        value
+      )}
+      <button
+        className={`meta-copy ${copied !== null ? "shown" : ""}`}
+        onClick={copy}
+        title={copied === false ? "Couldn't copy" : "Copy"}
+        aria-label="Copy"
+      >
+        {copied ? <CheckIcon size={11} /> : <CopyIcon size={11} />}
+      </button>
+    </span>
   );
 }
 
@@ -87,6 +152,15 @@ export function ItemEditor({ item }: { item: ZItem }) {
   const [dirty, setDirty] = useState(false);
   /** Field ids currently swapped for inputs. */
   const [editing, setEditing] = useState<string[]>([]);
+  /** The field opened alone, which takes the focus (Edit All opens them
+   *  all, and focuses none). */
+  const [focusId, setFocusId] = useState<string | null>(null);
+  /** Fields Fill from PDF changed in the draft, and how it went. */
+  const [filled, setFilled] = useState<string[]>([]);
+  const [filling, setFilling] = useState(false);
+  const [fillNote, setFillNote] = useState<string | null>(null);
+  const aiOn = useStore((s) => aiConnected(s.settings));
+  const hasPdf = useStore((s) => Boolean(pdfAttachmentOf(s.library.items, item.key)));
   const lastKey = useRef<string | null>(null);
 
   // Re-seed the draft on selection change, and also whenever the item's
@@ -108,13 +182,59 @@ export function ItemEditor({ item }: { item: ZItem }) {
     setDirty(false);
     // A different item starts closed again; a refresh of the same one
     // leaves open fields open.
-    if (switched) setEditing([]);
+    if (switched) {
+      setEditing([]);
+      setFillNote(null);
+    }
+    setFilled([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item, dirty]);
 
-  const toggle = (id: string) =>
+  const toggle = (id: string) => {
+    setFocusId(id);
     setEditing((e) => (e.includes(id) ? e.filter((f) => f !== id) : [...e, id]));
+  };
   const isEditing = (id: string) => editing.includes(id);
+  const allIds = ["title", "creators", "abstractNote", ...EDITABLE_FIELDS.map((f) => f.id)];
+  const allOpen = allIds.every(isEditing);
+  const toggleAll = () => {
+    setFocusId(null);
+    setEditing(allOpen ? [] : allIds);
+  };
+
+  /** The PDF's first pages read for metadata, into the draft. */
+  const fill = async () => {
+    setFilling(true);
+    setFillNote(null);
+    try {
+      const p = await readMetadataFromPdf(item);
+      const changed = Object.keys(p.fields).filter((k) => (draft[k] ?? "") !== p.fields[k]);
+      const named = p.creators && JSON.stringify(p.creators) !== JSON.stringify(creators.filter((c) => c.firstName || c.lastName || c.name));
+      if (changed.length) setDraft((d) => ({ ...d, ...Object.fromEntries(changed.map((k) => [k, p.fields[k]])) }));
+      if (named) setCreators(p.creators!);
+      const all = [...changed, ...(named ? ["creators"] : [])];
+      setFilled((f) => [...new Set([...f, ...all])]);
+      if (all.length) setDirty(true);
+      setFillNote(
+        all.length
+          ? `${all.length} field${all.length === 1 ? "" : "s"} filled from the PDF — look them over, then Save`
+          : "The PDF says nothing the entry doesn't",
+      );
+    } catch (e) {
+      appLog("error", `Fill from PDF failed: ${e}`);
+      setFillNote(String(e).replace(/^Error:\s*/, ""));
+    } finally {
+      setFilling(false);
+    }
+  };
+  /** Put back what the entry has for a field Fill from PDF changed. */
+  const undoFill = (id: string) => {
+    if (id === "creators") setCreators((item.data?.creators ?? []).map((c) => ({ ...c })));
+    else setDraft((d) => ({ ...d, [id]: String((item.data as Record<string, unknown>)?.[id] ?? "") }));
+    setFilled((f) => f.filter((x) => x !== id));
+  };
+  const undoOf = (id: string) => (filled.includes(id) ? () => undoFill(id) : undefined);
+  const fieldCls = (id: string, extra = "") => `meta-field ${extra} ${filled.includes(id) ? "filled" : ""}`;
 
   const setField = (id: string, value: string) => {
     setDraft((d) => ({ ...d, [id]: value }));
@@ -148,6 +268,8 @@ export function ItemEditor({ item }: { item: ZItem }) {
       }
       await saveItemEdits(item.key, patch);
       setDirty(false);
+      setFilled([]);
+      setFillNote(null);
       // Saved values read better than the inputs they came from.
       setEditing([]);
     } catch (e) {
@@ -162,18 +284,35 @@ export function ItemEditor({ item }: { item: ZItem }) {
       <div className="meta-type-row">
         <span className="meta-itemtype">{String(item.data?.itemType ?? "")}</span>
         <span className="meta-key">{item.key}</span>
+        <span className="meta-type-actions">
+          {aiOn && hasPdf && (
+            <button
+              className="meta-edit meta-fill"
+              onClick={() => void fill()}
+              disabled={filling}
+              title="Read the title, authors, date, journal, identifiers and abstract off the PDF's first pages, into the fields below (nothing is saved until Save)"
+            >
+              {filling ? <Spinner size={11} /> : <Sparkles size={11} />} {filling ? "Reading the PDF…" : "Fill from PDF"}
+            </button>
+          )}
+          <button className="meta-edit" onClick={toggleAll}>
+            {allOpen ? "Done" : "Edit All"}
+          </button>
+        </span>
       </div>
+      {fillNote && <div className="meta-fill-note">{fillNote}</div>}
 
-      <div className="meta-field meta-field-title">
+      <div className={fieldCls("title", "meta-field-title")}>
         <FieldHead
           label="Title"
           editing={isEditing("title")}
           onToggle={() => toggle("title")}
+          onUndo={undoOf("title")}
         />
         {isEditing("title") ? (
           <textarea
             rows={2}
-            autoFocus
+            autoFocus={focusId === "title"}
             value={draft.title ?? ""}
             onChange={(e) => setField("title", e.target.value)}
           />
@@ -182,11 +321,12 @@ export function ItemEditor({ item }: { item: ZItem }) {
         )}
       </div>
 
-      <div className="meta-field">
+      <div className={fieldCls("creators")}>
         <FieldHead
           label="Creators"
           editing={isEditing("creators")}
           onToggle={() => toggle("creators")}
+          onUndo={undoOf("creators")}
           extra={
             isEditing("creators") ? (
               <button
@@ -245,16 +385,17 @@ export function ItemEditor({ item }: { item: ZItem }) {
         )}
       </div>
 
-      <div className="meta-field meta-field-abstract">
+      <div className={fieldCls("abstractNote", "meta-field-abstract")}>
         <FieldHead
           label="Abstract"
           editing={isEditing("abstractNote")}
           onToggle={() => toggle("abstractNote")}
+          onUndo={undoOf("abstractNote")}
         />
         {isEditing("abstractNote") ? (
           <textarea
             rows={10}
-            autoFocus
+            autoFocus={focusId === "abstractNote"}
             value={draft.abstractNote ?? ""}
             onChange={(e) => setField("abstractNote", e.target.value)}
           />
@@ -265,29 +406,30 @@ export function ItemEditor({ item }: { item: ZItem }) {
       </div>
 
       {EDITABLE_FIELDS.map((f) => (
-        <div className="meta-field" key={f.id}>
+        <div className={fieldCls(f.id)} key={f.id}>
           <FieldHead
             label={f.label}
             editing={isEditing(f.id)}
             onToggle={() => toggle(f.id)}
+            onUndo={undoOf(f.id)}
           />
           {isEditing(f.id) ? (
             f.multiline ? (
               <textarea
                 rows={3}
-                autoFocus
+                autoFocus={focusId === f.id}
                 value={draft[f.id] ?? ""}
                 onChange={(e) => setField(f.id, e.target.value)}
               />
             ) : (
               <input
-                autoFocus
+                autoFocus={focusId === f.id}
                 value={draft[f.id] ?? ""}
                 onChange={(e) => setField(f.id, e.target.value)}
               />
             )
           ) : (
-            <ReadValue value={draft[f.id] ?? ""} block={f.multiline} />
+            <ReadValue value={draft[f.id] ?? ""} block={f.multiline} link={f.id === "url"} />
           )}
         </div>
       ))}

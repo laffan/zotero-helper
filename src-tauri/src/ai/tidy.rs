@@ -1,6 +1,8 @@
 //! "AI Tidy Metadata" and "Get Abstract" — the two per-item cleanups
-//! behind the toolbar's AI menu. Both are one-shot structured-output
-//! requests against whichever provider is configured.
+//! behind the toolbar's AI menu — and the Details panel's "Fill from
+//! PDF", which reads a work's metadata off its first pages. All are
+//! one-shot structured-output requests against whichever provider is
+//! configured.
 
 use super::{parse_json, send, Ask, AskSchema, Provider, Task};
 use crate::state::AppState;
@@ -80,6 +82,54 @@ publication's own abstract (or summary) verbatim — fix only obvious extraction
 hyphenation across line breaks, stray header/footer fragments, and hard line wraps; do not \
 paraphrase, translate, or shorten. The provided item metadata tells you which work this is — if \
 the text clearly belongs to a different work, or contains no abstract, return an empty string.";
+
+const FROM_TEXT_SYSTEM: &str = "You read a scholarly work's bibliographic metadata off parsed text \
+of its first pages (extracted with a PDF parser, so reading order is generally correct but running \
+heads, footers and artifacts may be interleaved). You are also given the Zotero item's current \
+metadata, which may be empty, partial or wrong. Return, as JSON, every field the text itself \
+supports: title (as published, in the publication's own casing, subtitle after a colon), creators \
+(each author or editor with firstName and lastName, creatorType \"author\" or \"editor\"), \
+abstractNote (verbatim, fixing only hyphenation and hard line wraps), date (YYYY, YYYY-MM or \
+YYYY-MM-DD), publicationTitle, journalAbbreviation, volume, issue, pages (a range like \"12-34\"), \
+DOI (bare, no https://doi.org/), ISSN, ISBN, publisher, place, url, language (an ISO code like \
+\"en\"). Omit any field the text does not state; never guess or fill from general knowledge. \
+If the text clearly belongs to a different work than the current metadata describes, still \
+return what the text says.";
+
+/// "Fill from PDF": the work's metadata as its first pages state it —
+/// every field the text supports, for the panel to set beside what the
+/// item has (nothing is written here).
+pub async fn metadata_from_text(
+    app: &AppHandle,
+    state: &AppState,
+    item: Value,
+    page_text: String,
+) -> Result<Value> {
+    let provider = Provider::resolve(state, Task::Metadata).await?;
+    if page_text.trim().is_empty() {
+        return Err(Error::msg("No text could be extracted from the PDF"));
+    }
+    let data = if item["data"].is_object() { item["data"].clone() } else { item.clone() };
+    let prompt = format!(
+        "Current Zotero item metadata:\n{}\n\nParsed text of the first pages:\n\n{page_text}",
+        serde_json::to_string_pretty(&data)?,
+    );
+    log(
+        app,
+        "info",
+        format!("→ {}: read metadata from {} chars of parsed text…", provider.model, page_text.len()),
+    );
+    let mut ask = Ask::single(FROM_TEXT_SYSTEM, prompt);
+    ask.max_tokens = 8192;
+    ask.schema = Some(AskSchema {
+        name: "zotero_fields",
+        // Every field is optional — only what the text states comes back.
+        strict: false,
+        schema: output_schema(),
+    });
+    let reply = send(app, state, &provider, ask).await?;
+    parse_json(&reply.text)
+}
 
 /// Extract the item's abstract from LiteParse-extracted first-page text.
 /// Returns "" when no abstract is present.

@@ -16,7 +16,8 @@ Windows/Linux desktops too).
 - **Import identifiers with PDFs** — paste DOIs, ISBNs, arXiv IDs or URLs;
   metadata is resolved, the item is created in Zotero and an open-access PDF
   is found, downloaded and attached. When a download is blocked, a built-in
-  capture browser lets you fetch it by hand, and the app learns where each
+  capture browser (with an address field for a URL, a DOI or a search)
+  lets you fetch it by hand, and the app learns where each
   publisher keeps its PDFs.
 - **Read and annotate** — a PDF viewer beside Markdown reading notes, with
   Zotero-compatible highlights and pen drawings (Apple Pencil on iPad; the
@@ -56,8 +57,9 @@ Windows/Linux desktops too).
 - **AI helpers (optional)** — tidy metadata, extract abstracts, fill an
   entry's fields from its PDF's first pages (each change marked, and
   undoable, until saved), make a **Glossary** of the terms a work
-  defines from its highlights in one colour (blue unless changed), kept
-  up to date as they change, ask
+  defines from its highlights in one colour (blue unless changed), with
+  whom the work credits each to, kept up to date as they change, its
+  terms in Words too, ask
   questions of abstracts, full papers or a part of one with page-cited
   answers — a conversation opens by naming what was read and quoting
   its first and last sentences (a long work's text is capped at about 30K tokens; the cost

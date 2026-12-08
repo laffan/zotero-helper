@@ -3,7 +3,8 @@
 // in place (livePreview), formatted from the keyboard (formatting),
 // Zotero links as pills (zoteroLinks), the page-cite icon on the line
 // being written (citeGutter), and the reading questions offered on a
-// line begun with "?" (prompts).
+// line begun with "?" (prompts), and where a quote will go while the
+// focus is elsewhere (insertionMark).
 //
 // Plain DOM, like the PDF viewer; NotesEditor.tsx mounts it.
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
@@ -14,6 +15,7 @@ import { EditorView, keymap } from "@codemirror/view";
 import { citeGutter, setCiteEnabled, type CiteSource } from "./citeGutter";
 import { formattingKeymap } from "./formatting";
 import { HighlightSyntax } from "./highlightSyntax";
+import { insertionMark } from "./insertionMark";
 import { livePreview } from "./livePreview";
 import { promptCompletion } from "./prompts";
 import { notesHighlight, notesTheme } from "./theme";
@@ -73,6 +75,7 @@ export function createNotesEditor(parent: HTMLElement, opts: NotesEditorOptions)
         livePreview,
         zoteroLinks({ follow: opts.follow, annotationColor: opts.annotationColor }),
         citeGutter(opts.cite),
+        insertionMark(() => caretPlaced),
         notesTheme,
         EditorView.updateListener.of((u) => {
           if (u.docChanged) opts.onChange(u.state.doc.toString());
@@ -107,11 +110,12 @@ export function createNotesEditor(parent: HTMLElement, opts: NotesEditorOptions)
      *  changed elsewhere since) are kept to the end. */
     restorePlace(sel: [number, number] | undefined, top: number | undefined): void {
       const end = view.state.doc.length;
+      // Placed first, so the insertion mark is drawn at it.
+      if (sel) caretPlaced = true;
       view.dispatch({
         selection: sel ? { anchor: Math.min(sel[0], end), head: Math.min(sel[1], end) } : undefined,
         effects: top ? EditorView.scrollIntoView(Math.min(top, end), { y: "start" }) : undefined,
       });
-      if (sel) caretPlaced = true;
     },
     /** Replace the whole text (an empty note's questions), the caret at
      *  `caret`, and take focus. */

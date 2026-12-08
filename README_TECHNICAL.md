@@ -269,7 +269,8 @@ src/            React + TypeScript UI (Vite, zustand, MiniSearch)
   noteseditor/  the notes editor: CodeMirror setup, live preview,
                 Zotero-link pills, the cite-this-page gutter, the
                 formatting shortcuts, `==highlight==` syntax, prompts
-                (the reading questions and the "?" menu)
+                (the reading questions and the "?" menu), insertionMark
+                (where a quote will go, while the focus is elsewhere)
   styles/       one stylesheet per UI region (tokens, base, toolbar, …;
                 keyboard = the pane outline and sidebar cursor;
                 highlightmap = the Highlight Map; windows = the
@@ -1258,7 +1259,13 @@ return, and any putting back ("Reader: …").
 It adds what note-taking needs: selectable text with
 an *Add to notes* bubble that quotes the passage, inserted at the caret
 with a `zotero://` link to the page (the bookmark button at the top
-right of each page is under "Bookmarks" below). A selection follows
+right of each page is under "Bookmarks" below). The caret is the
+browser's, which goes with the focus — into the pages, whenever
+something is sent from them — so while the notes aren't focused a
+steady caret in the accent stands where the insertion will land: the
+caret the writer left (a selection left there tinted, since what is
+sent replaces it), or the end of the notes before one has been placed
+(`src/noteseditor/insertionMark.ts`). A selection follows
 the pointer back as well as forward: pdf.js's own viewer keeps an empty
 `.endOfContent` beside the moving end of the selection, so a pointer over
 the gaps between lines doesn't make WebKit extend it to the end of the

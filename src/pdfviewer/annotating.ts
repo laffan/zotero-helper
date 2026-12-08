@@ -229,6 +229,8 @@ export function createAnnotating(env: AnnotatingEnv) {
           return Boolean(annotationAtClient(target, x, y, env.getPages(), env.getAnnotations()));
         },
         enabled: () => !scrollArea.classList.contains("pdf-crop-editing"),
+        select: (range) => selection.hold(range),
+        selected: selection.selected,
       })
     : null;
 

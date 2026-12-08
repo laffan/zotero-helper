@@ -30,6 +30,7 @@ import { annotatableAttachments, annotationIndexFor, matchesQuery, type Annotati
 import { sectionIndexOf, sectionsOf, useOutlines, type Section } from "../lib/outline";
 import { isPostItPart } from "../lib/postits";
 import { usePdfUi, usePdfUiScroll } from "../lib/readerUi";
+import { useRevealedSection } from "../lib/sectionReveal";
 import { useStore } from "../lib/store";
 import type { ZItem } from "../lib/types";
 import { DividerHeading } from "./DividerHeading";
@@ -85,6 +86,17 @@ export function HighlightsPanel({ items, map = false }: { items: ZItem[]; map?: 
   /** A PDF's headings: the outline's, with the reader's among them. */
   const sectionsFor = (g: HighlightGroup) =>
     withDividers(sectionsOf(outlines.get(g.att.key) ?? []), dividersOf(dividers, g.att.key));
+  // A section's tab tapped on the page: its heading, marked and scrolled
+  // to (the map does its own).
+  const listRef = useRef<HTMLDivElement>(null);
+  useRevealedSection((sectionId) => {
+    if (map) return false;
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-section-id="${CSS.escape(sectionId)}"]`);
+    if (!el) return false;
+    setShownKey(sectionId);
+    el.scrollIntoView({ block: "start", behavior: "smooth" });
+    return true;
+  });
 
   const sync = (
     <button
@@ -167,6 +179,7 @@ export function HighlightsPanel({ items, map = false }: { items: ZItem[]; map?: 
 
   return (
     <HighlightList
+      listRef={listRef}
       openAttKey={openAttKey}
       empty={visible.length === 0}
       head={
@@ -219,6 +232,7 @@ export function HighlightsPanel({ items, map = false }: { items: ZItem[]; map?: 
 }
 
 interface ListFrame {
+  listRef: React.RefObject<HTMLDivElement>;
   openAttKey: string | null;
   empty: boolean;
   head: React.ReactNode;
@@ -231,8 +245,7 @@ interface ListFrame {
  *  beside it, and the list (`children`) — its scroll kept for the open
  *  PDF, its rows marked under the pointer. Its own component, so the
  *  scroll is put back each time the panel goes from the map to the list. */
-function HighlightList({ openAttKey, empty, head, search, swatches, children }: ListFrame) {
-  const listRef = useRef<HTMLDivElement>(null);
+function HighlightList({ listRef, openAttKey, empty, head, search, swatches, children }: ListFrame) {
   usePdfUiScroll(openAttKey, "hlScroll", listRef);
   const hoverRow = useRowHover();
   return (

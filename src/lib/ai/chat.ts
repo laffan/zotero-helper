@@ -23,6 +23,7 @@ import { getAbstracts } from "./index";
 import { itemsForAsk, prepareAsk } from "./context";
 import { noteSent } from "./contextCache";
 import { usageCost } from "./models";
+import { promptTemplate } from "./prompts";
 import { shareDisk } from "../windows/channel";
 
 interface ChatReply {
@@ -151,6 +152,22 @@ export function confirmAsk(ask: PendingAsk): void {
   if (store.reading) store.setMetaTab("chats");
   else store.selectCollection(QUESTIONS);
   store.selectChat(chat.id);
+  void openChat(chat.id);
+}
+
+/** A new conversation's first message, unasked: the model says what it
+ *  has read — each work's first and last sentence — so the reader can
+ *  see at once that the right text, all of it, went (Settings → AI →
+ *  Prompts → Opening). Its question is never shown. It also writes the
+ *  works into the provider's cache, so the first real question, asked
+ *  within the cache's window, reads them from there. A failure leaves
+ *  the conversation as it was, empty, to be asked as before. */
+export async function openChat(chatId: string): Promise<void> {
+  try {
+    await sendChatMessage(chatId, promptTemplate("opening"), undefined, true);
+  } catch (e) {
+    appLog("warn", `The conversation's opening failed: ${e}`);
+  }
 }
 
 /** Turn a confirmed request into a conversation and open it. */
@@ -224,13 +241,15 @@ export async function askModel(
 
 /** Ask the open chat a question. Appends the turn, calls the provider,
  *  appends the reply, and books what it cost. `display` is what the
- *  conversation shows of the question, when not the whole of it. The
+ *  conversation shows of the question, when not the whole of it;
+ *  `opening`, the conversation's unasked first turn (openChat). The
  *  reply goes into the chat as it is when the reply comes, not as it
  *  was asked: a clarification may have been asked meanwhile. */
 export async function sendChatMessage(
   chatId: string,
   question: string,
   display?: string,
+  opening = false,
 ): Promise<void> {
   const text = question.trim();
   if (!text) return;
@@ -239,7 +258,13 @@ export async function sendChatMessage(
   const chat = store.chats.find((c) => c.id === chatId);
   if (!chat) return;
 
-  const asked: ChatMessage = { role: "user", content: text, ts: Date.now(), ...(display ? { display } : {}) };
+  const asked: ChatMessage = {
+    role: "user",
+    content: text,
+    ts: Date.now(),
+    // The opening's question shows nothing (`display` "").
+    ...(opening ? { display: "", opening } : display ? { display } : {}),
+  };
   let working: Chat = {
     ...chat,
     messages: [...chat.messages, asked],
@@ -258,13 +283,13 @@ export async function sendChatMessage(
       // A model swapped in Settings mid-conversation applies from the
       // turn it was used on; the chat records what actually answered.
       model,
-      messages: [...now.messages, answered],
+      messages: [...now.messages, opening ? { ...answered, opening } : answered],
       costUsd: now.costUsd + (answered.costUsd ?? 0),
       lastCallMs: Date.now(),
     };
     useStore.getState().upsertChat(working);
     await persistChats();
-    if (!working.titled) await nameChat(working.id);
+    if (!working.titled && !opening) await nameChat(working.id);
   } catch (e) {
     appLog("error", `Question failed: ${e}`);
     // Put the unanswered question back in the box rather than leaving a
@@ -288,11 +313,13 @@ export async function sendChatMessage(
  *  latest answer; its title is left alone. */
 export async function nameChat(chatId: string, as: "title" | "heading" = "title"): Promise<void> {
   const chat = useStore.getState().chats.find((c) => c.id === chatId);
-  const first = chat?.messages[0];
-  const last = chat && [...chat.messages].reverse().find((m) => m.role === "assistant");
+  // The opening exchange names nothing: the first real question does.
+  const asked = chat?.messages.filter((m) => !m.opening) ?? [];
+  const first = asked[0];
+  const last = [...asked].reverse().find((m) => m.role === "assistant");
   if (!chat || !first || !last || (as === "title" ? chat.titled : chat.heading)) return;
   const question = as === "heading" ? (first.display ?? first.content) : first.content;
-  const answer = as === "heading" ? last.content : (chat.messages[1]?.content ?? "");
+  const answer = as === "heading" ? last.content : (asked[1]?.content ?? "");
   try {
     const reply = await invoke<ChatReply>("ai_chat_title", {
       question,

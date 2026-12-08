@@ -77,6 +77,9 @@ src/            React + TypeScript UI (Vite, zustand, MiniSearch)
                 its file (through src-tauri/src/dividers.rs), and
                 withDividers, which puts them among the outline's
                 headings for the Highlights tab and its map
+  lib/sectionReveal.ts
+                a section's tab tapped on the page: its heading shown
+                in the Highlights list or glided to on the map
   lib/postits.ts
                 post-its: read out of a PDF's annotations (each one's
                 Zotero text and ink annotations, tied by the record in
@@ -239,6 +242,11 @@ src/            React + TypeScript UI (Vite, zustand, MiniSearch)
                 annotPopover (colour / comment / Explain / delete),
                 lookupPopup (a look-up's definition, over the bar),
                 highlightHandles (a highlight's ends, dragged),
+                heldSelection (a selection the page holds itself, with
+                handles, in place of the browser's — the iPad's, once
+                settled, and the sentence tool's), pageFurniture (a
+                page's running head, number and footnotes, left out
+                of a passage across a page break),
                 sentenceMark (⌘-click or the sentence tool selects a
                 sentence), textHit
                 (the text under a point);
@@ -1555,8 +1563,25 @@ either: the press that slides reading mode's notepad to the other page
 (Auto-shift, under The notepad) is marked as it reaches the window
 (`spareFromSentence`), and the tool lets its tap be. A sentence runs between two ".", "!" or "?" followed by a space
 and a capital, a digit or an opening quote, so "e.g." and "3.5" don't
-end one, nor do common abbreviations or initials; it never runs past
-its page or more than 800 characters either way. A note's number set
+end one, nor do common abbreviations or initials; it runs no more
+than 800 characters either way. It does run across a page break: the
+text it is read from is the page's body joined to the bodies of the
+pages before and after it, where their text layers are there (they are
+for the pages around the one in view). A page's body is its text less
+its *furniture* (`pageFurniture.ts`): up to three lines at the head, in
+the top 12% of the page, that are a page number, stand apart from what
+follows by more than a line's gap, or are set at another size than the
+body; and at the foot, from the last line back, lines in the bottom 45%
+set smaller than the body (footnotes) and lines in the bottom 12% that
+are a page number or stand apart — the body's size being the commonest
+line height on the page. A passage that runs from one page's text onto
+another's leaves the furniture between them out of its text and its
+rects (`skipsFurniture`, in `textRects` and `rangeText`), whether the
+sentence tool made it or a drag did; within one page nothing is left
+out. A tap on the furniture itself selects within its page. A
+sentence is held by the page rather than the browser (see Held
+selections, below), so its ends can be moved, across the break too.
+A note's number set
 above the line after a sentence's end — an endnote or footnote mark —
 belongs to the sentence it ends: the text layer reads "…as he
 argued.¹² The next" as "argued.12 The next", with no space after the
@@ -1715,14 +1740,40 @@ menu. The native half wasn't built here (no Xcode): whether WebKit asks
 26, and so shows none, is the thing to check on the device; the
 dismissal on presentation is the fallback if it doesn't.
 
-The system's selection handles stay, and they take the touches around
-their knobs (above the first line's start, below the last line's end).
-So where fingers select (the iPad, or a coarse pointer) the viewer's bar
-stands 30px from the passage rather than 8 (`TOUCH_GAP` in
-`selectionBar.ts`), and its buttons act on the release of a finger's or
-the Pencil's press (`onRelease`) rather than on the click, which the
-system's gestures could swallow; the mouse and the keyboard still click.
-The bar itself can't be selected, called out or scrolled from.
+The system's selection handles stay while the selection is the
+browser's, and they take the touches around their knobs (above the
+first line's start, below the last line's end). So where fingers select
+(the iPad, or a coarse pointer) the viewer's bar stands 30px from the
+passage rather than 8 (`TOUCH_GAP` in `selectionBar.ts`), and its
+buttons act on the release of a finger's or the Pencil's press
+(`onRelease`) rather than on the click, which the system's gestures
+could swallow; the mouse and the keyboard still click. The bar itself
+can't be selected, called out or scrolled from.
+
+**Held selections.** All of the above still left the bar dead a couple
+of seconds after a selection was made, if it hadn't been used by then:
+whatever of the system's text interaction was left round the passage
+took the touches meant for its buttons. So where fingers select, the
+page now takes the selection over once it has settled — nothing
+pressed (no pointer down, no touch; a press heard going down but never
+up stops counting after 5s) and no change for 450ms (`SETTLE_MS`) —
+and holds it itself (`heldSelection.ts`): the passage is kept as a
+Range, drawn over the pages in the selection's blue (boxes in each
+page's box, in percentages, so a zoom keeps them on the text) with a
+handle at each end like a highlight's, and the browser's selection is
+cleared, the system's menu, handles and gestures going with it. The
+bar shows over a held passage as over any selection and acts on it the
+same way; a tap on the pages lets go of it, a new selection replaces
+it, a scroll hides the bar until the pages are still again, and ⌘C
+copies it. Its handles move its ends by words, on its pages or across
+a page break (the text layer under the dragged point, found with
+`elementsFromPoint`; over a gap the end stays where it was), the bar
+stepping aside while one is dragged; their touches are their own, so a
+press held on one doesn't start the system's selection. The sentence
+tool's sentences are held from the start, on every platform. Should
+the page's text layer be made again (a new scale), the Range no longer
+holds, and the passage is let go of. Not yet checked on a device: that
+iPadOS leaves nothing behind once the selection is cleared this way.
 
 Why it keeps up with fast writing. One rule covers the pages and the
 notepad alike: **what the pen costs must not depend on what is already
@@ -2304,7 +2355,8 @@ the text, and a tap on one is an ordinary click.
 look-up's and a clarification's questions as templates — text with tokens in it, shown as
 chips, for what is filled in as it is sent: the selection, and the
 work's title, authors and year (`lib/ai/prompts.ts`,
-`PromptSettings.tsx`). A token is dragged in from the row beneath (a
+`PromptSettings.tsx`) — and a conversation's Opening (see Questions,
+below), which is sent as written and has no tokens. A token is dragged in from the row beneath (a
 pointer drag, which works with a finger on the iPad), or tapped to go in
 at the caret; Reset puts a prompt back. They apply at once, on this
 device (`zotero-helper-prompts` in `localStorage`); the system prompts
@@ -2374,6 +2426,21 @@ a conversation's title says "full text, pp. 1–37 of 212 sent", or, for
 several works, how many were cut, with the pages of each under the
 pointer. Before, the cut was a character count wherever it fell — often
 inside a page — and all anyone was told was "cut short".
+
+**The opening.** A conversation begins with the model's word on what
+it has read: as soon as the cost popup is accepted, an unseen first
+turn (Settings → AI → Prompts → Opening; `openChat` in
+`lib/ai/chat.ts`) asks it to name each work and quote its first and
+last sentence exactly — the abstract's, for Ask Abstracts — and to say
+where a work cut short (or a part of one) starts and stops; with more
+than five works, the first and the last only. Its question is never
+shown (`display` ""), and both its messages are marked `opening`, so
+they are not counted as a question, name nothing (the first real
+question names the conversation) and export as "What was read". It is
+a full call over the works — it costs what a question does — but it
+also writes them into the provider's cache, so a first question asked
+within the cache's window reads them from there. Should it fail, the
+conversation is left empty, to be asked as before.
 
 Inside a conversation, the works sit at the head of every request and
 never change a byte, so after the first call the provider serves them
@@ -2488,9 +2555,16 @@ view, which shows strips of pages.
 On the page, a section is a dashed line across it in the accent colour,
 its name on a tab at the left, sitting on the line (a little
 see-through, since it may cover the end of a line of text, until it is
-pointed at). The tab is the section's handle: a tap opens the box to
-rename it or Remove it, a drag moves the line up or down its page (a
-finger's drag too — the tab takes no scrolling). The lines are an
+pointed at). The tab is the section's handle: a tap shows the section
+in the Highlights tab — the panel brought out and put on that tab, the
+list scrolled to its heading, or the Highlight Map glided to its column
+(or its heading, for a chapter or a nested one), the heading marked as
+the one shown (`src/lib/sectionReveal.ts`); a drag moves the line up or
+down its page (a finger's drag too — the tab takes no scrolling). A
+pencil welded to the tab's right, shown while the tab is pointed at (or
+for four seconds after a finger's tap, a finger having no hover), opens
+the box to rename it or Remove it. In reading mode, with no panel to
+show it in, a tap on the tab opens that box as before. The lines are an
 overlay on each page in percentages of the page, like the explained
 passages', so they follow every zoom and need no raster; under a
 reading crop the tab moves in to what is shown, and while the crop is

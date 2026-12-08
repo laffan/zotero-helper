@@ -24,8 +24,13 @@
 // closing quote or bracket after it) followed by a space and then a
 // capital, a digit or an opening quote — so "e.g. this" and "3.5" don't
 // end one. Common abbreviations and single initials don't either. It
-// never runs past its page, nor further than MAX_REACH characters
-// either way, so a page with no punctuation can't be selected whole.
+// runs on across a page break, into the page before or after when that
+// page's text is there (it is, for the pages around the one in view),
+// past the furniture between them — a running head, a page number, the
+// footnotes (pageFurniture.ts), which its text and its highlight leave
+// out — but no further than MAX_REACH characters either way, so a page
+// with no punctuation can't be selected whole. A tap on the furniture
+// itself selects within its page.
 //
 // A note's number set above the line after a sentence's end — an
 // endnote or footnote mark, "…as he argued.¹² The next…" — belongs to
@@ -38,6 +43,7 @@
 // once (or after a closing quote) by one to three digits, a space and
 // a capital.
 import { APPLE } from "../lib/shortcuts/bindings";
+import { furniture } from "./pageFurniture";
 import { indexOf, layerText, rangeOf, textPositionAt } from "./textHit";
 
 const MAX_REACH = 800;
@@ -157,15 +163,67 @@ export function noteMarks(t: ReturnType<typeof layerText>): Marks {
   return (i) => marked[i] === 1;
 }
 
-/** The sentence under a client point, as a Range in the page's text
- *  layer; null off the text. */
+type LayerText = ReturnType<typeof layerText>;
+
+/** A layer's text less some of its nodes — those `drop` names. */
+function without(t: LayerText, drop: (n: Text) => boolean): LayerText {
+  const out: LayerText = { text: "", nodes: [], starts: [] };
+  t.nodes.forEach((n, i) => {
+    if (drop(n)) return;
+    // What came between the kept nodes in the layer (a line's break).
+    const gap = i > 0 && out.nodes.length && t.starts[i] > t.starts[i - 1] + t.nodes[i - 1].length ? " " : "";
+    out.text += gap;
+    out.nodes.push(n);
+    out.starts.push(out.text.length);
+    out.text += n.data;
+  });
+  return out;
+}
+
+/** Texts read as one, a line's break between each. */
+function joined(parts: LayerText[]): LayerText {
+  const out: LayerText = { text: "", nodes: [], starts: [] };
+  for (const t of parts) {
+    if (!t.nodes.length) continue;
+    if (out.text) out.text += " ";
+    const base = out.text.length;
+    out.nodes.push(...t.nodes);
+    out.starts.push(...t.starts.map((s) => s + base));
+    out.text += t.text;
+  }
+  return out;
+}
+
+/** The text a sentence on `page` may run through: its body, and the
+ *  bodies of the pages either side where their text is there — or, for
+ *  a place in the page's furniture (or a fold), the page's own text. */
+function textAround(page: Element, layer: HTMLElement, pos: { node: Text }): LayerText {
+  const own = layerText(layer);
+  const idx = Number((page as HTMLElement).dataset.pageIndex ?? NaN);
+  const area = page.closest(".pdf-scroll-area");
+  if (!page.classList.contains("pdf-page-wrapper") || !area || !Number.isInteger(idx)) return own;
+  const mine = furniture(layer);
+  if (mine.has(pos.node)) return own;
+  const near = (d: number) =>
+    area.querySelector<HTMLElement>(`.pdf-page-wrapper[data-page-index="${idx + d}"] .textLayer`);
+  const body = (l: HTMLElement | null) => {
+    if (!l) return { text: "", nodes: [], starts: [] };
+    const f = furniture(l);
+    return without(layerText(l), (n) => f.has(n));
+  };
+  return joined([body(near(-1)), without(own, (n) => mine.has(n)), body(near(1))]);
+}
+
+/** The sentence under a client point, as a Range in the pages' text
+ *  layers — running onto the page before or after where it goes on
+ *  there; null off the text. */
 export function sentenceAt(target: Element, x: number, y: number): Range | null {
   const page = target.closest(".pdf-page-wrapper, .pdf-fold-wrapper.pdf-fold-expanded");
   const layer = page?.querySelector<HTMLElement>(".textLayer");
-  if (!layer) return null;
+  if (!page || !layer) return null;
   const pos = textPositionAt(layer, x, y);
   if (!pos) return null;
-  const t = layerText(layer);
+  const t = textAround(page, layer, pos);
   const at = indexOf(t, pos);
   if (at < 0) return null;
   const [from, to] = sentenceBounds(t.text, at, noteMarks(t));
@@ -204,18 +262,12 @@ export interface SentenceMarkEnv {
   claimed: (target: Element, x: number, y: number) => boolean;
   /** Selecting is possible here (not while the reading crop is set). */
   enabled: () => boolean;
-}
-
-/** Select `range`, and again a moment later should the iPad's own tap
- *  handling clear it as the tap settles. */
-function select(range: Range): void {
-  const sel = window.getSelection();
-  if (!sel) return;
-  sel.removeAllRanges();
-  sel.addRange(range);
-  window.setTimeout(() => {
-    if (sel.isCollapsed && range.toString()) sel.addRange(range);
-  }, 250);
+  /** Select the sentence: held by the page, not the browser's selection
+   *  (selectionBar.ts `hold`), so it may run across a page break and its
+   *  ends be moved without the selection jumping between the pages. */
+  select: (range: Range) => void;
+  /** Is something in the pages selected (or held)? */
+  selected: () => boolean;
 }
 
 export function attachSentenceMarks(scrollArea: HTMLElement, env: SentenceMarkEnv): () => void {
@@ -234,9 +286,7 @@ export function attachSentenceMarks(scrollArea: HTMLElement, env: SentenceMarkEn
   // is the one that deselects. And whether the press was another's.
   let down: { x: number; y: number; selected: boolean; spared: boolean } | null = null;
   const onDown = (e: PointerEvent) => {
-    const sel = window.getSelection();
-    const selected = Boolean(sel && !sel.isCollapsed && sel.anchorNode && scrollArea.contains(sel.anchorNode));
-    down = { x: e.clientX, y: e.clientY, selected, spared: spared.has(e) };
+    down = { x: e.clientX, y: e.clientY, selected: env.selected(), spared: spared.has(e) };
   };
   const onClick = (e: MouseEvent) => {
     const command = held || e.metaKey || (!APPLE && e.ctrlKey);
@@ -251,7 +301,7 @@ export function attachSentenceMarks(scrollArea: HTMLElement, env: SentenceMarkEn
     // Not a click on the highlight or link beneath.
     e.preventDefault();
     e.stopPropagation();
-    select(range);
+    env.select(range);
   };
   window.addEventListener("keydown", onKeydown, true);
   window.addEventListener("keyup", onKeyup, true);

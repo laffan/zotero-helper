@@ -53,6 +53,10 @@
 .notes-notepad-bar.open {
   cursor: row-resize;
 }
+.notes-notepad-bar.open:hover,
+.notes-notepad-bar.open:active {
+  background: var(--accent-soft);
+}
 .notes-notepad-toggle {
   padding: 2px 12px;
   border-radius: 999px;

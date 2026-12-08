@@ -116,7 +116,7 @@ export function ChatPanel({ chat }: { chat: Chat }) {
   };
 
   const n = chat.source.itemKeys.length;
-  const turns = chat.messages.filter((m) => m.role === "user").length;
+  const turns = chat.messages.filter((m) => m.role === "user" && !m.opening).length;
 
   return (
     <div className="chat-panel">
@@ -164,7 +164,7 @@ export function ChatPanel({ chat }: { chat: Chat }) {
             {busy && (
               <div className="chat-msg chat-msg-assistant">
                 <div className="chat-msg-body chat-thinking">
-                  <Spinner size={13} /> reading…
+                  <Spinner size={13} /> {chat.messages.length <= 1 ? "reading the works…" : "reading…"}
                 </div>
               </div>
             )}

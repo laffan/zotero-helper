@@ -55,6 +55,14 @@
   border-left: 1px solid var(--border);
   border-right: 1px solid var(--border);
 }
+.col-grip:hover,
+.col-grip:active {
+  background: var(--accent-soft);
+}
+.col-grip:hover::before,
+.col-grip:active::before {
+  border-color: var(--accent);
+}
 /* Room for the handle before the label, matched in the rows so the
    cells stay under their headers. */
 .list-header .col-creator,

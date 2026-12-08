@@ -17,6 +17,10 @@
   touch-action: none;
   z-index: 5;
 }
+.terminal-grip:hover,
+.terminal-grip:active {
+  background: var(--accent-soft);
+}
 .terminal-header {
   display: flex;
   align-items: center;

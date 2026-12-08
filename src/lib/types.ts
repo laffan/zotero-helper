@@ -263,6 +263,10 @@ export interface ChatMessage {
   /** Shown in its place, when what was sent says more than the reader
    *  needs to see again (an explainer's question: just the passage). */
   display?: string;
+  /** The conversation's opening exchange (chat.ts openChat): the model,
+   *  unasked, saying what it has read. Not a question; its user turn is
+   *  never shown, and the conversation is named from what follows. */
+  opening?: boolean;
   ts: number;
   /** What the call that produced this reply cost, in USD. */
   costUsd?: number;

@@ -25,7 +25,7 @@ function clarifications(chat: Chat, parentId: string | null, depth: number, line
 
 /** Which answer, counting from 1, a clarification was asked of. */
 function answerNumber(messages: Chat["messages"], t: ChatThread): number {
-  return messages.slice(0, t.messageIndex + 1).filter((m) => m.role === "assistant").length;
+  return messages.slice(0, t.messageIndex + 1).filter((m) => m.role === "assistant" && !m.opening).length;
 }
 
 const DEPTH_LABEL = {
@@ -54,7 +54,10 @@ export function conversationMarkdown(chat: Chat): string {
     lines.push("_No questions asked yet._", "");
   }
   for (const m of chat.messages) {
-    lines.push(m.role === "user" ? "### Question" : "### Answer", "");
+    // The opening's unseen question; its answer is the model's own word
+    // on what it read.
+    if (m.opening && m.role === "user") continue;
+    lines.push(m.opening ? "### What was read" : m.role === "user" ? "### Question" : "### Answer", "");
     // [[cite:2:7]] means nothing outside this app; write it as prose so
     // the file reads properly wherever it ends up.
     lines.push(plainCitations(m.content).trim(), "");

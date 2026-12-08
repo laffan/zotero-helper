@@ -67,7 +67,8 @@
   background: var(--select);
   color: var(--text);
 }
-.notepad-tool.active {
+.notepad-tool.active,
+.notepad-tool.active:hover:not(:disabled) {
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -571,6 +572,15 @@
   border-radius: 3px;
   background: var(--text-dim);
   opacity: 0.45;
+}
+.notepad-edge-size:hover,
+.notepad-edge-size:active {
+  background: var(--accent-soft);
+}
+.notepad-edge-size:hover::after,
+.notepad-edge-size:active::after {
+  background: var(--accent);
+  opacity: 0.8;
 }
 /* Where a floating pad let go now would dock. */
 .notepad-dock-preview {

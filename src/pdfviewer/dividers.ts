@@ -12,9 +12,12 @@
 //
 // A section shows as a dashed line across its page with its name in a
 // tab at the left, above the line. The tab is the section's handle: a tap
-// opens the box to rename it or Remove it, a drag moves the line up or
-// down its page. Adding one or renaming it, the box also offers the
-// sections before it that it can be nested under (lib/dividers.ts).
+// shows the section in the Highlights tab (its heading in the list, or
+// the map glided to it — lib/sectionReveal.ts), a drag moves the line up
+// or down its page. A pencil beside the name, shown while the tab is
+// pointed at (or for a while after a finger's tap), opens the box to
+// rename it or Remove it. Adding one or renaming it, the box also offers
+// the sections before it that it can be nested under (lib/dividers.ts).
 //
 // While the tool is ready it has every press on the pages to itself —
 // heard on the window before anything in the pages (the sentence tool,
@@ -27,6 +30,7 @@
 // adopt its own size (pageSizes.ts), so its lines are placed again then.
 // Heights are kept in PDF units (y up), as the outline's are, so a
 // section files highlights the way a heading does.
+import { EDIT_ICON } from "./icons";
 import { createNameBox } from "./nameBox";
 import type { PageRecord } from "./types";
 import type { PdfViewerOptions } from "./viewerOptions";
@@ -57,6 +61,8 @@ interface DividersEnv {
 
 /** A press that moves this far is a scroll or a drag, not a tap. */
 const TAP_PX = 8;
+/** How long a finger's tap on a tab leaves its pencil showing, ms. */
+const EDIT_SHOWN_MS = 4000;
 /** How far below the line the text that names it may start, CSS px. */
 const NAME_REACH_PX = 60;
 const NAME_MAX = 80;
@@ -70,7 +76,7 @@ const fractionAt = (p: PageRecord, top: number) => clamp01(p.viewport.convertToV
  *  not their buttons or a section's tab. */
 function pageAt(target: EventTarget | null): { wrapper: HTMLElement; idx: number } | null {
   const el = target instanceof Element ? target : null;
-  if (!el || el.closest("button, a, input, textarea, .pdf-divider-label")) return null;
+  if (!el || el.closest("button, a, input, textarea, .pdf-divider-tab")) return null;
   const wrapper = el.closest<HTMLElement>(".pdf-page-wrapper");
   const idx = Number(wrapper?.dataset.pageIndex ?? NaN);
   return wrapper && Number.isInteger(idx) ? { wrapper, idx } : null;
@@ -101,16 +107,29 @@ function textBelow(wrapper: HTMLElement, y: number): string {
   return clean.length > NAME_MAX ? `${clean.slice(0, NAME_MAX - 1).trimEnd()}…` : clean;
 }
 
-/** A line across a page at fraction `fy`, with its tab. */
-function lineEl(fy: number, name: string, cls = "pdf-divider"): HTMLElement {
+/** A line across a page at fraction `fy`, with its tab: the name (the
+ *  handle) and, for a section kept, the pencil that renames it. */
+function lineEl(fy: number, name: string, cls = "pdf-divider", editable = false): HTMLElement {
   const line = document.createElement("div");
   line.className = cls;
   line.style.top = `${fy * 100}%`;
+  const tab = document.createElement("div");
+  tab.className = "pdf-divider-tab";
   const label = document.createElement("button");
   label.type = "button";
   label.className = "pdf-divider-label";
   label.textContent = name;
-  line.appendChild(label);
+  tab.appendChild(label);
+  if (editable) {
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "pdf-divider-edit";
+    edit.innerHTML = EDIT_ICON;
+    edit.title = "Rename this section";
+    edit.setAttribute("aria-label", "Rename this section");
+    tab.appendChild(edit);
+  }
+  line.appendChild(tab);
   return line;
 }
 
@@ -264,10 +283,44 @@ export function createDividers(env: DividersEnv) {
     };
   }
 
-  // A tab: a tap renames (or removes), a drag moves the line.
+  /** The box that renames section `mark` (or removes it), under its tab. */
+  function openRename(mark: PageDivider, label: HTMLElement): void {
+    box.open({
+      anchor: label,
+      align: "left",
+      label: "Section name",
+      name: mark.name,
+      existing: true,
+      choice: nestChoice(mark.pageIndex, mark.top, mark.id, mark.parentId),
+      save: (n, parent) => opts.onRenameSection?.(mark.id, n, parent || null),
+      remove: () => opts.onRemoveSection?.(mark.id),
+    });
+  }
+
+  // A finger has no hover: a tap leaves the tab's pencil out a while.
+  let editShown: { tab: HTMLElement; timer: number } | null = null;
+  function showEdit(tab: HTMLElement): void {
+    if (editShown) {
+      window.clearTimeout(editShown.timer);
+      editShown.tab.classList.remove("editable");
+    }
+    tab.classList.add("editable");
+    editShown = {
+      tab,
+      timer: window.setTimeout(() => {
+        tab.classList.remove("editable");
+        editShown = null;
+      }, EDIT_SHOWN_MS),
+    };
+  }
+
+  // A tab: a tap shows the section in the Highlights tab, a drag moves
+  // the line, its pencil renames (or removes).
   function onTabDown(e: PointerEvent): void {
-    const label = (e.target as Element).closest<HTMLElement>(".pdf-divider-label");
-    const line = label?.parentElement;
+    const target = e.target as Element;
+    const pencil = target.closest<HTMLElement>(".pdf-divider-edit");
+    const label = target.closest(".pdf-divider-tab")?.querySelector<HTMLElement>(".pdf-divider-label") ?? null;
+    const line = label?.parentElement?.parentElement;
     const mark = marks.find((m) => m.id === line?.dataset.dividerId);
     const wrapper = line?.parentElement?.parentElement;
     const p = mark ? env.getPages()[mark.pageIndex] : undefined;
@@ -275,6 +328,10 @@ export function createDividers(env: DividersEnv) {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
+    if (pencil) {
+      eatClickUntil = performance.now() + 700;
+      return openRename(mark, label);
+    }
     try {
       label.setPointerCapture(e.pointerId);
     } catch {
@@ -301,16 +358,10 @@ export function createDividers(env: DividersEnv) {
       eatClickUntil = performance.now() + 700;
       if (dragged) return opts.onMoveSection?.(mark.id, heightAt(p, fy));
       if (ev.type !== "pointerup") return;
-      box.open({
-        anchor: label,
-        align: "left",
-        label: "Section name",
-        name: mark.name,
-        existing: true,
-        choice: nestChoice(mark.pageIndex, mark.top, mark.id, mark.parentId),
-        save: (n, parent) => opts.onRenameSection?.(mark.id, n, parent || null),
-        remove: () => opts.onRemoveSection?.(mark.id),
-      });
+      if (ev.pointerType !== "mouse") showEdit(label.parentElement!);
+      // With no panel to show it in (reading mode), the tap renames, as
+      // it always did.
+      if (!opts.onShowSection?.(mark.id)) openRename(mark, label);
     };
     label.addEventListener("pointermove", move);
     label.addEventListener("pointerup", up);
@@ -335,9 +386,9 @@ export function createDividers(env: DividersEnv) {
     const layer = document.createElement("div");
     layer.className = "pdf-dividers";
     for (const m of here) {
-      const line = lineEl(fractionAt(p, m.top), m.name);
+      const line = lineEl(fractionAt(p, m.top), m.name, "pdf-divider", true);
       line.dataset.dividerId = m.id;
-      line.querySelector(".pdf-divider-label")!.setAttribute("title", "Tap to rename · drag to move");
+      line.querySelector(".pdf-divider-label")!.setAttribute("title", "Tap to show in Highlights · drag to move");
       layer.appendChild(line);
     }
     p.wrapper.appendChild(layer);
@@ -362,6 +413,7 @@ export function createDividers(env: DividersEnv) {
       if (marks.some((m) => m.pageIndex === idx)) drawPage(idx);
     },
     destroy(): void {
+      if (editShown) window.clearTimeout(editShown.timer);
       setPlacing(false);
       box.close();
       hideGuide();

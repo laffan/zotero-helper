@@ -59,7 +59,7 @@ function ends(a: Annotation, p: PageRecord): [Frac, Frac] | null {
 
 /** The word boundary nearest a place — a passage is moved by words, as
  *  Zotero's reader and the system's selection handles move it. */
-function toWord(pos: TextPos): TextPos {
+export function toWord(pos: TextPos): TextPos {
   const text = pos.node.data;
   let best = pos.offset;
   let bestD = Infinity;

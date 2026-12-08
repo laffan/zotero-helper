@@ -294,6 +294,11 @@
   cursor: col-resize;
   touch-action: none;
 }
+/* Lit under the pointer, as every edge that drags is (.pane-resizer). */
+.hlmap-panes-edge:hover,
+.hlmap-panes-edge:active {
+  background: var(--accent-soft);
+}
 .hlmap-panes-stack {
   flex: 1;
   min-width: 0;

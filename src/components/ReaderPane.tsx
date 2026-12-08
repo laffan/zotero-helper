@@ -32,6 +32,7 @@ import { addBookmark, bookmarksOf, removeBookmark, renameBookmark, useBookmarks 
 import {
   addDivider, dividersOf, moveDivider, nestingChoices, removeDivider, renameDivider, useDividers,
 } from "../lib/dividers";
+import { revealSection } from "../lib/sectionReveal";
 import { insertIntoNotes, readAttachment } from "../lib/notes";
 import { deletePostIt, savePostIt } from "../lib/postits";
 import {
@@ -317,6 +318,7 @@ export function ReaderPane() {
               exceptId,
             ),
           onRemoveSection: removeDivider,
+          onShowSection: revealSection,
           onSectionTool: (on) => useStore.getState().setViewerTools({ sectionTool: on }),
           postIts: {
             save: (p) => savePostIt({ ...p, attKey }),

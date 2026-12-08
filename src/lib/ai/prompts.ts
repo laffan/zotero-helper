@@ -1,7 +1,8 @@
 // The prompts the reader's AI features ask with, as the reader has
 // written them (Settings → AI → Prompts): the explainer's first question,
-// the look-up's, and a clarification's (a passage of an answer asked
-// about, lib/ai/threads.ts). Each is a template — text with tokens in it,
+// the look-up's, a clarification's (a passage of an answer asked
+// about, lib/ai/threads.ts), and the unseen turn a conversation opens
+// with (lib/ai/chat.ts openChat). Each is a template — text with tokens in it,
 // `{selection}` for the passage selected and `{title}`, `{authors}`,
 // `{year}` for the work it was read in — filled in as it is sent. The
 // system prompts around them (how long, in what form) stay the
@@ -9,9 +10,10 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-export type PromptFeature = "explain" | "lookup" | "clarify";
+export type PromptFeature = "explain" | "lookup" | "clarify" | "opening";
 
-export const PROMPT_FEATURES: { id: PromptFeature; label: string; hint: string }[] = [
+/** `noTokens`: sent as written, with nothing filled in. */
+export const PROMPT_FEATURES: { id: PromptFeature; label: string; hint: string; noTokens?: boolean }[] = [
   {
     id: "explain",
     label: "Explain",
@@ -27,6 +29,12 @@ export const PROMPT_FEATURES: { id: PromptFeature; label: string; hint: string }
     label: "Clarify",
     hint: "Asked of a passage selected in an answer (Clarify): answered in a column beside it. The column shows only the passage.",
   },
+  {
+    id: "opening",
+    label: "Opening",
+    hint: "Sent, unseen, as a Questions conversation begins: the model's first message says what it has read.",
+    noTokens: true,
+  },
 ];
 
 export const PROMPT_TOKENS: { id: string; label: string }[] = [
@@ -40,6 +48,8 @@ export const DEFAULT_PROMPTS: Record<PromptFeature, string> = {
   explain: "What would the encyclopedia entry for “{selection}” be?",
   lookup: "Define “{selection}”",
   clarify: "Clarify this part of your last answer: “{selection}”",
+  opening:
+    "Before I ask anything, confirm what you have been given. For each work, name it, then quote its first sentence and its last sentence exactly as they appear in the material (for abstracts, the abstract's first and last). If the text is cut short or only part of the work is included, say where it starts and stops. With more than five works, say how many there are and do this for the first and the last only. Keep it brief and add nothing else.",
 };
 
 interface PromptStore {

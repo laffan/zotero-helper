@@ -173,7 +173,7 @@ function PromptEditor({ feature }: { feature: PromptFeature }) {
         }}
       />
       <div className="prompt-tokens">
-        {PROMPT_TOKENS.map((t) => (
+        {!info.noTokens && PROMPT_TOKENS.map((t) => (
           <span
             key={t.id}
             className="prompt-token"

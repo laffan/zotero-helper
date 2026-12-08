@@ -33,6 +33,13 @@
   background: var(--bad);
   color: #fff;
 }
+/* The generic hover above swaps the fill for --panel-alt, which on a
+   filled button leaves white text on near-white: keep the fill and
+   brighten it instead. */
+.tool-btn.danger:hover:not(:disabled) {
+  background: var(--bad);
+  filter: brightness(1.08);
+}
 
 .icon-btn {
   display: inline-flex;
@@ -47,7 +54,8 @@
   background: var(--panel-alt);
   color: var(--text);
 }
-.icon-btn.active {
+.icon-btn.active,
+.icon-btn.active:hover {
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -74,6 +82,11 @@
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
+}
+/* As with .tool-btn.accent: brighten the fill, never drop it. */
+.mini-btn.accent:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.08);
 }
 
 .link-btn {

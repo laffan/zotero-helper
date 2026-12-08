@@ -64,3 +64,5 @@ export const LOOKUP_ICON = `<svg viewBox="0 0 16 16" width="13" height="13" fill
 /** The selection bar's AI explainer: the app's AI sparkles (Icons.tsx
  *  `Sparkles`), as a string. */
 export const SPARKLES_ICON = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2l1.2 3.3L12.5 6.5 9.2 7.7 8 11 6.8 7.7 3.5 6.5l3.3-1.2z"/><path d="M13 10.5l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z"/></svg>`;
+/** A section's tab's rename button (dividers.ts): a pencil. */
+export const EDIT_ICON = `<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.8 2.2l3 3L5.5 13.5H2.5v-3z"/><path d="M9.3 3.7l3 3"/></svg>`;

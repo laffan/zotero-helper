@@ -68,6 +68,7 @@ export function DividerHeading({ section, id, itemKey, attKey, open, shown, onSh
   return (
     <div
       className={`hl-section hl-divider ${shown ? "shown" : ""}`}
+      data-section-id={section.id}
       style={indent ? { paddingLeft: Math.min(section.depth, 3) * 10 } : undefined}
       title={`${section.path.join(" › ")} — go to this section`}
       onClick={go}

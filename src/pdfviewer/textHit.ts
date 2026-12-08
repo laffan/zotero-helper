@@ -2,11 +2,16 @@
 // what a ⌘-click (sentenceMark.ts) and a highlight's handles
 // (highlightHandles.ts) both start from.
 //
+// A passage running from one page onto the next leaves out the
+// furniture between them (pageFurniture.ts) in its boxes.
+//
 // The browser's own caret-from-point is asked first. Over the gaps
 // between lines (or the text layer's `.endOfContent`) it answers with
 // the end of the page or nothing at all, so a point that isn't over a
 // word falls back to the nearest span on its line — never to some
 // place on another line.
+
+import { skipsFurniture } from "./pageFurniture";
 
 export interface TextPos {
   node: Text;
@@ -129,15 +134,15 @@ export function rangeOf(t: ReturnType<typeof layerText>, from: number, to: numbe
  *  the range contains — on a touch screen a span's box reaches down into
  *  the gap below its line (pdfviewer.css), and `.endOfContent` can be
  *  the size of the page — so a passage's shape is measured from its
- *  text alone. */
-export function textRects(range: Range): DOMRect[] {
+ *  text alone, and across a page break, without the pages' furniture. */
+export function textRects(range: Range, skip = skipsFurniture(range)): DOMRect[] {
   const root = range.commonAncestorContainer;
-  if (root instanceof Text) return Array.from(range.getClientRects());
+  if (root instanceof Text) return skip?.(root) ? [] : Array.from(range.getClientRects());
   const out: DOMRect[] = [];
   const part = document.createRange();
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    if (!range.intersectsNode(n)) continue;
+    if (!range.intersectsNode(n) || (skip && skip(n as Text))) continue;
     part.selectNodeContents(n);
     if (n === range.startContainer) part.setStart(n, range.startOffset);
     if (n === range.endContainer) part.setEnd(n, range.endOffset);

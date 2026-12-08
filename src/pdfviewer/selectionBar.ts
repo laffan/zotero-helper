@@ -36,12 +36,19 @@
 //
 // On the iPad the system's own selection furniture is in the way: its
 // handles stand a finger's width above the first line and below the
-// last, taking the touches around them. So where fingers select, the
-// bar keeps its distance from the passage (`TOUCH_GAP`). The system's
-// menu is dismissed from lib/pencil.ts.
+// last, taking the touches around them, and a moment after a selection
+// is made its gestures took the bar's touches too, so its buttons did
+// nothing. So where fingers select, a selection that has settled — no
+// finger down, nothing changed for SETTLE_MS — is taken over: held by
+// the page itself (heldSelection.ts), drawn with handles of its own,
+// the browser's selection cleared, and the system with it. The sentence
+// tool's sentences are held from the start, everywhere (`hold`). Until
+// the take-over the bar keeps its distance from the passage
+// (`TOUCH_GAP`), and lib/pencil.ts holds the system's menu off.
 import { copyText } from "../lib/clipboard";
 import { ANNOTATION_COLORS, colorLetter } from "../lib/highlights";
 import { rangeText } from "./annotate";
+import { createHeldSelection } from "./heldSelection";
 import { COPY_ICON, HIGHLIGHT_ICON, LOOKUP_ICON, NOTE_ICON, SPARKLES_ICON, UNDERLINE_ICON } from "./icons";
 import { createLookupPopup } from "./lookupPopup";
 import { textRects } from "./textHit";
@@ -74,6 +81,12 @@ const fingers = () =>
 /** How long after a press the bar keeps what it acts on, and swallows
  *  the click the press ends in, ms. */
 const GRACE_MS = 450;
+/** Where fingers select: how long a selection is left unchanged, with
+ *  nothing pressed, before the page takes it over, ms. */
+const SETTLE_MS = 450;
+/** A press heard going down but never coming up stops counting after
+ *  this long, ms. */
+const STUCK_MS = 5000;
 
 /** `act` on the release of a press on `btn` — any pointer — over it, or
  *  on a click no such press led to (the keyboard). Never twice for one
@@ -150,6 +163,15 @@ export function createSelectionBar(
   bar.className = "pdf-selection-bar";
   bar.style.display = "none";
   root.appendChild(bar);
+  // The passage the page holds as selected itself (see the module
+  // comment). The bar steps aside while one of its ends is dragged.
+  const holder = createHeldSelection({
+    scrollArea,
+    moved: (live) => {
+      if (live) bar.style.display = "none";
+      else check();
+    },
+  });
   // What a moment's message ("Copied") says, over the bar's buttons.
   const status = document.createElement("span");
   status.className = "pdf-selection-bar-status";
@@ -188,6 +210,7 @@ export function createSelectionBar(
     swallowUntil = performance.now() + GRACE_MS;
     dismissedAt = performance.now();
     window.getSelection()?.removeAllRanges();
+    holder.release();
     hide();
   }
 
@@ -298,7 +321,7 @@ export function createSelectionBar(
     keepUntil = Infinity;
     const restore = () => {
       const sel = window.getSelection();
-      if (!sel || current !== t || !(sel.isCollapsed || !sel.rangeCount)) return;
+      if (holder.get() || !sel || current !== t || !(sel.isCollapsed || !sel.rangeCount)) return;
       try {
         sel.removeAllRanges();
         sel.addRange(t.range);
@@ -324,7 +347,11 @@ export function createSelectionBar(
 
   function check(): void {
     const sel = window.getSelection();
-    if (!sel || sel.isCollapsed || !sel.rangeCount) {
+    const native = sel && !sel.isCollapsed && sel.rangeCount ? sel.getRangeAt(0) : null;
+    // A selection made afresh lets go of the passage held.
+    if (native && holder.get() && scrollArea.contains(native.commonAncestorContainer)) holder.release();
+    const range = native ?? holder.get();
+    if (!range) {
       // A press on the bar can end the selection before its button
       // hears the release: the bar stays while it is pressed (or kept),
       // and a moment after, so the press counts. Otherwise the bar goes
@@ -335,7 +362,7 @@ export function createSelectionBar(
       if (wait !== Infinity) hideTimer = window.setTimeout(check, wait + 10);
       return;
     }
-    const range = sel.getRangeAt(0);
+    if (holder.dragging()) return;
     const anchor = range.commonAncestorContainer;
     const el = anchor instanceof Element ? anchor : anchor.parentElement;
     if (!el || !scrollArea.contains(el)) return kept ? undefined : hide();
@@ -386,9 +413,73 @@ export function createSelectionBar(
     const sel = window.getSelection();
     if (current && (!sel || sel.isCollapsed)) check();
     else timer = window.setTimeout(check, 120);
+    settleSoon();
   };
   document.addEventListener("selectionchange", schedule);
-  scrollArea.addEventListener("scroll", hide, { passive: true });
+
+  // Where fingers select: the selection taken over once it has settled
+  // (see the module comment) — nothing pressed, and no change for
+  // SETTLE_MS. A press still down puts it off until it lifts.
+  const downs = new Map<number, number>();
+  let touching = 0;
+  let takeTimer = 0;
+  const busy = () => {
+    const now = performance.now();
+    for (const [id, at] of downs) if (now - at > STUCK_MS) downs.delete(id);
+    return downs.size > 0 || touching > 0;
+  };
+  const nativeInPages = (): Range | null => {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    const r = sel.getRangeAt(0);
+    return scrollArea.contains(r.commonAncestorContainer) ? r : null;
+  };
+  const takeOver = () => {
+    takeTimer = 0;
+    const r = nativeInPages();
+    if (!r || busy()) return;
+    if (holder.take(r)) check();
+  };
+  const settleSoon = (ms = SETTLE_MS) => {
+    clearTimeout(takeTimer);
+    takeTimer = fingers() && nativeInPages() ? window.setTimeout(takeOver, ms) : 0;
+  };
+  const onAnyDown = (e: PointerEvent) => downs.set(e.pointerId, performance.now());
+  const onAnyUp = (e: PointerEvent) => {
+    downs.delete(e.pointerId);
+    if (!busy()) settleSoon();
+  };
+  const onTouches = (e: TouchEvent) => {
+    touching = e.touches.length;
+    if (!busy()) settleSoon();
+  };
+  window.addEventListener("pointerdown", onAnyDown, true);
+  window.addEventListener("pointerup", onAnyUp, true);
+  window.addEventListener("pointercancel", onAnyUp, true);
+  window.addEventListener("touchstart", onTouches, { capture: true, passive: true });
+  window.addEventListener("touchend", onTouches, { capture: true, passive: true });
+  window.addEventListener("touchcancel", onTouches, { capture: true, passive: true });
+
+  // A scroll moves the passage from under the bar: it goes, and comes
+  // back over a passage held once the pages are still.
+  let scrollTimer = 0;
+  const onScroll = () => {
+    hide();
+    clearTimeout(scrollTimer);
+    if (holder.get()) scrollTimer = window.setTimeout(check, 150);
+  };
+  scrollArea.addEventListener("scroll", onScroll, { passive: true });
+
+  // ⌘C (Ctrl+C) copies a held passage, as it would the browser's.
+  const onKey = (e: KeyboardEvent) => {
+    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "c" || e.altKey || e.shiftKey) return;
+    const r = holder.get();
+    const el = document.activeElement;
+    if (!r || nativeInPages() || (el && el.closest("input, textarea, [contenteditable='true'], .cm-editor"))) return;
+    e.preventDefault();
+    void copyText(rangeText(r));
+  };
+  window.addEventListener("keydown", onKey);
   // A press on the bar: keep the selection where the browser lets us,
   // and what it holds whatever happens to the selection meanwhile.
   bar.addEventListener("pointerdown", (e) => {
@@ -426,7 +517,8 @@ export function createSelectionBar(
     const repeat = now - lastTap.at < 400 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 10;
     const sel = window.getSelection();
     const selected = Boolean(sel && !sel.isCollapsed && sel.anchorNode && scrollArea.contains(sel.anchorNode));
-    press = { x: e.clientX, y: e.clientY, at: now, id: e.pointerId, armed: (selected || kept) && !repeat && !e.shiftKey };
+    const holding = Boolean(holder.get());
+    press = { x: e.clientX, y: e.clientY, at: now, id: e.pointerId, armed: (selected || kept || holding) && !repeat && !e.shiftKey };
   };
   const onUp = (e: PointerEvent) => {
     const d = press;
@@ -438,6 +530,7 @@ export function createSelectionBar(
     if (!d.armed) return;
     const sel = window.getSelection();
     if (sel && !sel.isCollapsed) sel.removeAllRanges();
+    holder.release();
     dismissedAt = now;
     hide();
   };
@@ -450,9 +543,26 @@ export function createSelectionBar(
     /** Did a tap just dismiss the selection (or the bar act)? Its click
      *  is then not a click on whatever lay under it (a highlight, say). */
     justDismissed: () => performance.now() - dismissedAt < 600,
+    /** Select `range` as a passage the page holds (the sentence tool's
+     *  sentences), with its handles and the bar over it. */
+    hold(range: Range): void {
+      if (holder.take(range)) check();
+    },
+    /** Is a passage held, or something in the pages selected? */
+    selected: () => Boolean(holder.get() || nativeInPages()),
 
     destroy(): void {
       clearTimeout(timer);
+      clearTimeout(takeTimer);
+      clearTimeout(scrollTimer);
+      holder.destroy();
+      window.removeEventListener("pointerdown", onAnyDown, true);
+      window.removeEventListener("pointerup", onAnyUp, true);
+      window.removeEventListener("pointercancel", onAnyUp, true);
+      window.removeEventListener("touchstart", onTouches, true);
+      window.removeEventListener("touchend", onTouches, true);
+      window.removeEventListener("touchcancel", onTouches, true);
+      window.removeEventListener("keydown", onKey);
       clearTimeout(hideTimer);
       clearTimeout(flashTimer);
       document.removeEventListener("selectionchange", schedule);

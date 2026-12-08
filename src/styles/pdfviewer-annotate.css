@@ -446,3 +446,22 @@
 .pdf-viewer:has(.pdf-handle-dragging) .pdf-annot-popover {
   visibility: hidden;
 }
+/* A passage the page holds as selected (heldSelection.ts): the browser's
+   selection colour, drawn over the text, with the handles above. */
+.pdf-held {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+.pdf-held > div {
+  position: absolute;
+  background: rgb(0 90 255 / 0.25);
+}
+/* While one of its ends is dragged, nothing under it is selected. */
+.pdf-held-dragging .textLayer,
+.pdf-held-dragging .textLayer span {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}

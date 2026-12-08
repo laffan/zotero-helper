@@ -11,6 +11,7 @@
 // counted in pdf.js's text layer, which can differ by a few characters.
 // That only matters for the order of annotations within one page.
 import { annotationPosition, rectsOnPage, type Annotation } from "../lib/highlights";
+import { skipsFurniture } from "./pageFurniture";
 import { textRects } from "./textHit";
 import type { PageRecord } from "./types";
 
@@ -59,8 +60,31 @@ function mergeLines(boxes: Box[]): Box[] {
 
 /** The words in a range of the text layer. pdf.js ends each line with
  *  a <br>, which Range.toString() drops, running the last word of one
- *  line into the first of the next; Zotero joins lines with a space. */
-export function rangeText(range: Range): string {
+ *  line into the first of the next; Zotero joins lines with a space.
+ *  Across a page break, the pages' furniture (pageFurniture.ts) is left
+ *  out — `skip`, which a part of such a range is given by the whole. */
+export function rangeText(range: Range, skip = skipsFurniture(range)): string {
+  const root = range.commonAncestorContainer;
+  if (skip && root instanceof Text) return skip(root) ? "" : range.toString().replace(/\s+/g, " ").trim();
+  if (skip) {
+    const parts: string[] = [];
+    let layer: Element | null = null;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!range.intersectsNode(n)) continue;
+      if (n instanceof HTMLBRElement) parts.push(" ");
+      else if (n instanceof Text && !skip(n) && !n.parentElement?.closest(".endOfContent")) {
+        // A new page's text begins a new line.
+        const here = n.parentElement?.closest(".textLayer") ?? null;
+        if (layer && here !== layer) parts.push(" ");
+        layer = here;
+        const from = n === range.startContainer ? range.startOffset : 0;
+        const to = n === range.endContainer ? range.endOffset : n.length;
+        parts.push(n.data.slice(from, to));
+      }
+    }
+    return parts.join("").replace(/\s+/g, " ").trim();
+  }
   const frag = range.cloneContents();
   for (const br of Array.from(frag.querySelectorAll("br"))) br.replaceWith(" ");
   return (frag.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -90,11 +114,11 @@ export function pageBoxAt(node: Node | null): { box: HTMLElement; pageIndex: num
  *  page shown as `box`, whose record is `p`. Screen boxes → scale-1
  *  viewport units → PDF user space; the box is the page at its displayed
  *  size, whatever CSS stretch the content box is under. */
-function rectsIn(r: Range, box: HTMLElement, p: PageRecord): number[][] {
+function rectsIn(r: Range, box: HTMLElement, p: PageRecord, skip: ((n: Text) => boolean) | null): number[][] {
   const wr = box.getBoundingClientRect();
   const k = p.viewport.width / wr.width;
   const boxes: Box[] = [];
-  for (const cr of textRects(r)) {
+  for (const cr of textRects(r, skip)) {
     const left = Math.max(cr.left, wr.left);
     const right = Math.min(cr.right, wr.right);
     const top = Math.max(cr.top, wr.top);
@@ -145,11 +169,14 @@ export function draftFromRange(
     }
     r.setEnd(layer, layer.childNodes.length);
   }
-  const text = [rangeText(r), rest ? rangeText(rest) : ""].filter(Boolean).join(" ");
+  // Each part leaves out what the whole would: the furniture between
+  // the pages, when it runs onto the next.
+  const skip = skipsFurniture(range);
+  const text = [rangeText(r, skip), rest ? rangeText(rest, skip) : ""].filter(Boolean).join(" ");
   if (!text) return null;
 
-  const rects = rectsIn(r, wrapper, p);
-  const nextPageRects = rest && next ? rectsIn(rest, next.wrapper, next) : [];
+  const rects = rectsIn(r, wrapper, p, skip);
+  const nextPageRects = rest && next ? rectsIn(rest, next.wrapper, next, skip) : [];
   if (!rects.length) return null;
 
   const before = document.createRange();

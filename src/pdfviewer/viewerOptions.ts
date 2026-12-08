@@ -34,6 +34,9 @@ export interface PdfViewerOptions {
    *  the one being renamed. Absent, the box offers no nesting. */
   sectionParents?: (pageIndex: number, top: number, exceptId?: string) => { id: string; name: string; level: number }[];
   onRemoveSection?: (id: string) => void;
+  /** A section's tab tapped: its heading shown in the Highlights tab
+   *  (list or map). False when there is no panel to show it in. */
+  onShowSection?: (id: string) => boolean;
   /** Add Section is readied (the next tap places a line), or done. */
   onSectionTool?: (on: boolean) => void;
   /** Keep the post-its (postits.ts); absent hides the tool, and they

@@ -27,6 +27,7 @@ import { attachmentName } from "../lib/collections";
 import { matchesQuery, type Annotation } from "../lib/highlights";
 import type { Section } from "../lib/outline";
 import { lastUi, saveUi } from "../lib/recent";
+import { useRevealedSection } from "../lib/sectionReveal";
 import { mapRows, type MapColumn, type MapRow } from "../highlightmap/layout";
 import { createMapView, type MapViewControl } from "../highlightmap/view";
 import { createMapWrap, type MapWrapControl } from "../highlightmap/wrap";
@@ -158,6 +159,20 @@ export function HighlightMap(props: Props) {
     );
     return () => window.clearTimeout(t);
   }, [current, q, cursor.step]);
+
+  // A section's tab tapped on the page: the map glides to it — a
+  // column's heading to its whole column, a chapter's or a smaller one's
+  // to the heading itself.
+  useRevealedSection((sectionId) => {
+    const head = layerRef.current?.querySelector<HTMLElement>(`[data-section-id="${CSS.escape(sectionId)}"]`);
+    const view = viewRef.current;
+    if (!head || !view) return false;
+    const box = head.closest<HTMLElement>(".hlmap-head");
+    const target = box?.classList.contains("hlmap-head-column") ? box.closest<HTMLElement>(".hlmap-column") : box;
+    setShownKey(sectionId);
+    view.show(target ?? head);
+    return true;
+  });
 
   /** A tap on the bare canvas lets go of the card picked. */
   const bare = (e: React.MouseEvent) => {

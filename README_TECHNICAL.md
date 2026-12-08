@@ -251,8 +251,9 @@ src/            React + TypeScript UI (Vite, zustand, MiniSearch)
                 heldSelection (a selection the page holds itself, with
                 handles, in place of the browser's — the iPad's, once
                 settled, and the sentence tool's), pageFurniture (a
-                page's running head, number and footnotes, left out
-                of a passage across a page break),
+                page's running head, number, footnotes and a figure
+                at its head or foot, left out of a passage across a
+                page break),
                 sentenceMark (⌘-click or the sentence tool selects a
                 sentence), textHit
                 (the text under a point);
@@ -1608,13 +1609,30 @@ than 800 characters either way. It does run across a page break: the
 text it is read from is the page's body joined to the bodies of the
 pages before and after it, where their text layers are there (they are
 for the pages around the one in view). A page's body is its text less
-its *furniture* (`pageFurniture.ts`): up to three lines at the head, in
-the top 12% of the page, that are a page number, stand apart from what
-follows by more than a line's gap, or are set at another size than the
-body; and at the foot, from the last line back, lines in the bottom 45%
-set smaller than the body (footnotes) and lines in the bottom 12% that
-are a page number or stand apart — the body's size being the commonest
-line height on the page. A passage that runs from one page's text onto
+its *furniture* (`pageFurniture.ts`), read from the lines' places and
+their spans' font sizes — the body's size being the commonest on the
+page, by characters, and a *full* line one in that size at least 60% as
+wide as the widest. At the head: up to three lines in the top 12% of
+the page that are a page number, or short (their text under 60% of a
+full line, the space between a running head and its page number not
+counted) and set apart from what follows, or — the first — set at
+another size; then a figure there: a caption ("Figure 2:", "Table 1.",
+"Fig. 3") in the top three quarters with no two full lines above it is
+taken, labels and caption, down to the caption's last line. At the
+foot, from the last line back: the folio (the bottom 12%, a page number
+or set apart); then the footnotes — the lines in the bottom half set
+smaller than the body (by 5% or more: notes at 9 points under a 10-point
+body are only 10% smaller), when the first of them starts with a note's
+mark, or stands apart from the body above and starts at its left edge
+(an indented quotation set small is body); then a figure there — a
+caption that ends the page's text, and its labels above it back to the
+last full line. Measured on the arXiv paper "Attention Is All You Need"
+(a sentence past footnote 4, one past Figure 2 at the head of page 4)
+and on a made-up humanities page (a running head and folio, footnotes
+at 86% of the body, a figure and caption at a page's head, a small
+indented quotation across the break). Before, the notes had to be under
+85% of the body's box height, and nothing knew about figures, so those
+sentences ran into the notes or stopped at the caption. A passage that runs from one page's text onto
 another's leaves the furniture between them out of its text and its
 rects (`skipsFurniture`, in `textRects` and `rangeText`), whether the
 sentence tool made it or a drag did; within one page nothing is left

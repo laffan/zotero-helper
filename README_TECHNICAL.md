@@ -470,9 +470,15 @@ Manager, iPadOS 26+ windowing — keeps its bar and the band, since that
 is where the system puts the window controls; dragging a window between
 the two re-evaluates (the scene's `effectiveGeometry`, iOS 16+). In full
 screen the window controls live in the hidden bar, so with a trackpad or
-mouse the pointer in the top-left corner (120 × 40pt) shows the bar
-again, over the app rather than pushing it down, until it leaves a
-larger box (280 × 80pt). The bar is hidden through tao's root view
+mouse the pointer pushed against the top edge at the left corner (the
+top 3pt of the first 160pt) and held there 0.35 s shows the bar again,
+over the app rather than pushing it down; it goes a quarter of a second
+after the pointer comes back below it (within 280pt of the corner) or
+moves away. It used to come for the pointer anywhere in the top-left
+120 × 40pt and stay within 280 × 80pt — which is where the PDF viewer's
+back arrow is, so pointing at the arrow brought the bar down over it,
+and only its bottom few pixels could be clicked. Not built here (no
+Xcode): checked against the code only. The bar is hidden through tao's root view
 controller (`setPrefersStatusBarHidden:` — the only lever left under the
 iOS 27 SDK, which needs `UIViewControllerBasedStatusBarAppearance` at
 YES, pinned in `src-tauri/Info.ios.plist`), and a swizzle of the getter

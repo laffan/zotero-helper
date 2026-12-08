@@ -27,9 +27,13 @@ import WebKit
 //
 // The window controls: in a full-screen scene they live in the status
 // bar, so hiding the bar hides them with it. There is no API to show the
-// controls themselves, so while the pointer (a trackpad or mouse) sits
-// in the top-left corner the bar is shown again (`CornerHover`), and the
-// controls come with it. A peek must not move the page: a status bar
+// controls themselves, so when the pointer (a trackpad or mouse) is
+// pushed against the top edge at the left corner and held there a moment
+// the bar is shown again (`CornerHover`), and the controls come with it;
+// it goes again once the pointer is back below it. Only the edge, and
+// only after a moment: the app's own buttons sit in that corner (the
+// PDF viewer's back arrow), and a bar that came for the pointer merely
+// passing over them was drawn over them, leaving a few pixels to click. A peek must not move the page: a status bar
 // coming in grows the root view's top safe area by its height, which the
 // page reads (`env(safe-area-inset-top)`), so for the length of a peek
 // the root carries a negative `additionalSafeAreaInsets.top` of the
@@ -244,15 +248,21 @@ enum ChromeControl {
 /// included — the page still gets every `pointermove` — and a hover
 /// recognizer never sees a touch, so writing is untouched.
 final class CornerHover: UIHoverGestureRecognizer, UIGestureRecognizerDelegate {
-  /// Entering this box from the top-left corner shows the bar.
-  static let enter = CGSize(width: 120, height: 40)
-  /// Once shown, it stays while the pointer is anywhere in this larger
-  /// box — the controls, once expanded, reach past the entry box.
-  static let keep = CGSize(width: 280, height: 80)
-  static let hideDelay: TimeInterval = 0.6
+  /// Held in this strip along the top edge at the left corner, the
+  /// pointer shows the bar: the edge, where the pointer stops.
+  static let enter = CGSize(width: 160, height: 3)
+  /// How long it must stay there: passing through doesn't count.
+  static let showDelay: TimeInterval = 0.35
+  /// Once shown, the bar stays while the pointer is on it or on the
+  /// controls (outside the window, so not seen here) or within this
+  /// width of the corner and the bar's height; below that, over the
+  /// app's own buttons, it goes after `hideDelay`.
+  static let keepWidth: CGFloat = 280
+  static let hideDelay: TimeInterval = 0.25
 
   private(set) var peeking = false
   private var pendingHide: DispatchWorkItem?
+  private var pendingShow: DispatchWorkItem?
 
   static func existing(on window: UIWindow) -> CornerHover? {
     return window.gestureRecognizers?.first(where: { $0 is CornerHover }) as? CornerHover
@@ -280,13 +290,17 @@ final class CornerHover: UIHoverGestureRecognizer, UIGestureRecognizerDelegate {
       let p = location(in: window)
       if p.x <= Self.enter.width && p.y <= Self.enter.height {
         cancelHide()
-        if !peeking { peeking = true; ChromeControl.refresh(animated: true) }
-      } else if peeking && !(p.x <= Self.keep.width && p.y <= Self.keep.height) {
-        scheduleHide()
+        if !peeking { scheduleShow() }
       } else {
-        cancelHide()
+        cancelShow()
+        if peeking && !(p.x <= Self.keepWidth && p.y <= ChromeControl.barHeight) {
+          scheduleHide()
+        } else {
+          cancelHide()
+        }
       }
     default:
+      cancelShow()
       // The pointer left the window's content — most likely onto the
       // bar just revealed, to reach a control. Keep it; the next hover
       // back inside the window decides.
@@ -296,7 +310,25 @@ final class CornerHover: UIHoverGestureRecognizer, UIGestureRecognizerDelegate {
 
   func endPeek() {
     cancelHide()
+    cancelShow()
     peeking = false
+  }
+
+  private func scheduleShow() {
+    guard pendingShow == nil else { return }
+    let work = DispatchWorkItem { [weak self] in
+      guard let self = self else { return }
+      self.pendingShow = nil
+      self.peeking = true
+      ChromeControl.refresh(animated: true)
+    }
+    pendingShow = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.showDelay, execute: work)
+  }
+
+  private func cancelShow() {
+    pendingShow?.cancel()
+    pendingShow = nil
   }
 
   private func scheduleHide() {

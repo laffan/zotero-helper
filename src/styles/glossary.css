@@ -1,0 +1,91 @@
+/* The details panel's Glossary tab (GlossaryPanel.tsx): a dictionary —
+   terms in a serif, bold, run in with their definitions, under the
+   letters they begin with. */
+.gloss {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.gloss-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: calc(11px * var(--font-scale));
+  color: var(--text-dim);
+}
+.gloss-status {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.gloss-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  vertical-align: baseline;
+  flex-shrink: 0;
+}
+.gloss-error {
+  padding: 8px 12px;
+  color: var(--bad);
+  font-size: calc(12px * var(--font-scale));
+}
+.gloss-filter {
+  margin: 8px 12px 0;
+  padding: 4px 8px;
+  font-size: calc(12px * var(--font-scale));
+}
+.gloss-empty {
+  padding: 32px 20px;
+  text-align: center;
+  color: var(--text-dim);
+  font-size: calc(12px * var(--font-scale));
+  line-height: 1.5;
+}
+.gloss-empty p {
+  margin: 8px 0 0;
+}
+.gloss-list {
+  padding: 4px 14px 24px;
+}
+.gloss-letter {
+  margin: 14px 0 6px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--serif);
+  font-size: calc(15px * var(--font-scale));
+  font-weight: 600;
+  color: var(--text-dim);
+}
+.gloss-entry {
+  margin: 0 0 10px;
+  /* A hanging indent, as a dictionary sets its entries. */
+  padding-left: 14px;
+  text-indent: -14px;
+  font-family: var(--serif);
+  font-size: calc(14px * var(--font-scale));
+  line-height: 1.5;
+  color: var(--text);
+}
+.gloss-term {
+  font-weight: 700;
+}
+.gloss-def code {
+  font-size: 0.9em;
+}
+.gloss-pages {
+  margin-left: 6px;
+  font-family: var(--sans);
+  font-size: calc(11px * var(--font-scale));
+  white-space: nowrap;
+}
+.gloss-pages .link-btn {
+  margin-right: 6px;
+  text-indent: 0;
+}

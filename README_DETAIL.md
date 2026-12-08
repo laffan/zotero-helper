@@ -11,7 +11,8 @@ Windows/Linux desktops too).
 ## What it does
 
 - **Browse your library** — collections, items and an editable metadata
-  panel, cached locally and kept in sync with the Zotero Web API.
+  panel (one field or all at once; any value copied, the URL a link),
+  cached locally and kept in sync with the Zotero Web API.
 - **Import identifiers with PDFs** — paste DOIs, ISBNs, arXiv IDs or URLs;
   metadata is resolved, the item is created in Zotero and an open-access PDF
   is found, downloaded and attached. When a download is blocked, a built-in
@@ -52,9 +53,14 @@ Windows/Linux desktops too).
   the search and colours fade the rest. A menu at the end of its bar lays
   any of the PDF's notepad, the notes and the AI conversations over the
   map, stacked; the notepad's quote button links to the map's cards.
-- **AI helpers (optional)** — tidy metadata, extract abstracts, ask
+- **AI helpers (optional)** — tidy metadata, extract abstracts, fill an
+  entry's fields from its PDF's first pages (each change marked, and
+  undoable, until saved), make a **Glossary** of the terms a work
+  defines from its highlights in one colour (blue unless changed), kept
+  up to date as they change, ask
   questions of abstracts, full papers or a part of one with page-cited
-  answers (a long work's text is capped at about 30K tokens; the cost
+  answers — a conversation opens by naming what was read and quoting
+  its first and last sentences (a long work's text is capped at about 30K tokens; the cost
   popup says which pages of it go, and can send every page instead), have a selected passage explained in a few lines, with or
   without the work as context (kept in Explanations and underlined in
   the pages), or a word defined (kept in Words and underlined in the
@@ -79,7 +85,8 @@ Windows/Linux desktops too).
   iPadOS's own New Window) opens a duplicate of the window (the same
   folder, selection or PDF, at the same place), a fresh one, or one on a
   PDF found from its search — say the reader in one window and the same
-  PDF's Highlight Map in another. Each window is its own; the library,
+  PDF's Highlight Map in another. Each window is named for its PDF
+  ("Jones (1999), The Title"). Each window is its own; the library,
   annotations, conversations, notes and the app's look are kept the same
   across them as they change.
 - **Continue Reading widgets (iOS)** — home-screen widgets with the

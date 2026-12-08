@@ -68,6 +68,10 @@ src/            React + TypeScript UI (Vite, zustand, MiniSearch)
                 clarifications (threads: a passage of an answer asked
                 about, in a column of its own; threadMarks: where each
                 passage is in its answer, measured and marked)
+  lib/glossary.ts
+                the Glossary: an entry's definition highlights made
+                into a dictionary by the AI, kept and brought up to
+                date as they change
   lib/words.ts  Words: every word looked up in a PDF, and where
   lib/bookmarks.ts
                 the reader's bookmarks: the store, its file (through
@@ -160,7 +164,7 @@ src/            React + TypeScript UI (Vite, zustand, MiniSearch)
                 both shared with HighlightMap, the wide panel's map,
                 and MapPanes, the notepad, notes and AI over it —
                 PostItsPanel, the Post-its tab —
-                Notes — NotesPrompts is an
+                GlossaryPanel, the Glossary tab — Notes — NotesPrompts is an
                 empty note's reading questions), reader pane (and
                 ReadingModeExit, reading mode's way back and its
                 buttons; ExplainChat, the explainer's window, and
@@ -308,6 +312,8 @@ src-tauri/      Rust core (all networking + state)
                    tidy, chat)
   src/chats.rs     the Questions conversations on disk
   src/words.rs     the Words looked up, on disk
+  src/glossaries.rs
+                   the entries' Glossaries, on disk
   src/notepads.rs  the notepads on disk, one per PDF
   src/share.rs     staging files for the share sheet (an attachment, a
                    text, a PDF made in the webview) and the desktop's
@@ -575,7 +581,8 @@ passes over its own (`lib/windows/channel.ts`). What goes:
 - *The UI prefs that are the device's* (`SHARED_PREFS` in
   `lib/windows/shared.ts`): the theme, the font size, night vision, tag
   colours, the summary fields, the lists' sort, search mode and
-  columns, the folders' open state, flags, pins and views — set in
+  columns, the folders' open state, flags, pins and views, the
+  Glossary's definition colour — set in
   every window as they change. The rest of the prefs are each window's;
   every window writes them all to `localStorage`, so the app opens next
   time with the last written.
@@ -592,7 +599,7 @@ passes over its own (`lib/windows/channel.ts`). What goes:
   syncs until Zotero has it. Any window may push (the outbox is Rust's,
   one push at a time).
 - *What is written to disk whole*: conversations, bookmarks, sections,
-  words and settings. Once a write lands, the others read it again from
+  words, glossaries and settings. Once a write lands, the others read it again from
   the disk (`shareDisk`) — unless a write of their own is waiting,
   which they announce in turn. So the last write stands everywhere; two
   in the same moment, one is lost.
@@ -2325,6 +2332,32 @@ finds and marks on the way back (`WordList.tsx`, `lib/words.ts`;
 `words.json` in the app's data folder, `src-tauri/src/words.rs`). The
 same word looked up again in the same PDF replaces the one before.
 
+**The Glossary.** With an AI service connected, one entry's details
+panel has a Glossary tab (when it has a glossary, highlights to make one
+from, or its PDF open): the terms its highlights in the *definition
+colour* define — blue unless changed in Settings → AI → Glossary
+(`glossaryColor`, this device's, the same in every window) — set as a
+dictionary: alphabetical under their letters, the term in bold, run in
+with its definition as the work gives it, then the pages it was defined
+on, each going to its highlight in the PDF (`GlossaryPanel.tsx`). Make
+Glossary sends the highlights (their text, page and comment — a comment
+can name the term a highlight defines) to the Look-up model, in the
+backend's "glossary" mode, whose system prompt asks for JSON entries —
+term, definition, the highlights' ids — and for nothing the passages
+don't say; a highlight that defines nothing gives no entry.
+
+A glossary keeps the text of every highlight it was made from
+(`lib/glossary.ts`), so the tab can say what has changed since: "2 new
+or changed highlights, 1 removed", and **Update**. Update drops, without
+asking the AI, the entries only removed (or edited) highlights
+supported, then asks about the new ones alone, with the terms already
+there and their definitions: a new passage on one of them is merged
+into its entry (matched by term, its definition rewritten to take in
+both) rather than giving it a second. **Rebuild** reads them all afresh;
+a change of the definition colour calls for one. Copy takes the
+glossary as Markdown. Kept in `glossaries.json` in the app's data folder
+(`src-tauri/src/glossaries.rs`), shared between windows as Words are.
+
 **Clarifications.** In a Questions conversation or an explainer, a
 passage of an answer can be selected and asked about. The selection,
 once it comes to rest (a pointer let go; on the iPad, a pause while the
@@ -2405,8 +2438,8 @@ abstract out verbatim.
 **Both providers, a model per task** — Settings → AI takes a key for
 Anthropic, OpenAI or both, then a model for each task, from either
 provider with a key: **Questions** (conversations and their
-clarifications), **Explainer**, **Look-up**, **Tidy Metadata & Get
-Abstract**, and **Titles** (naming conversations and explanations), with
+clarifications), **Explainer**, **Look-up & Glossary**, **Tidy Metadata & Get
+Abstract** (and Fill from PDF), and **Titles** (naming conversations and explanations), with
 "Every task" to set them all at once (`AiSettings.tsx`). The choices are
 `Settings.aiModels`, task → `"service:model"`, written out for every
 task on Save; the Rust core resolves the model and its provider's key

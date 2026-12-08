@@ -30,7 +30,7 @@ export type ModalState =
  *  summary cards for several; "postits" the post-its on its PDFs
  *  (PostItsPanel.tsx), shown when there are any; "chats" is one item's
  *  AI conversations, shown only with an AI service connected. */
-export type MetaTab = "details" | "highlights" | "postits" | "notes" | "chats";
+export type MetaTab = "details" | "highlights" | "postits" | "notes" | "chats" | "glossary";
 
 /** An open PDF: the viewer replaces the sidebar and item list,
  *  and the right panel holds the notes being written. */
@@ -104,6 +104,9 @@ interface UiPrefs {
   /** The app drawn in red alone (lib/nightVision.ts; the header's
    *  button beside Settings). This device's, kept until turned off. */
   nightVision: boolean;
+  /** The highlight colour that means "a definition": what the Glossary
+   *  is made from (Settings → AI; lib/glossary.ts). */
+  glossaryColor: string;
 }
 
 export interface FolderView {
@@ -320,6 +323,7 @@ export const useStore = create<AppStore>()(
       appearance: "system" as Appearance,
       uiFontSize: 13,
       nightVision: false,
+      glossaryColor: "#2ea8e5",
       uiTasks: [],
       uiTaskLabel: "",
 
@@ -586,6 +590,7 @@ export const useStore = create<AppStore>()(
         appearance: s.appearance,
         uiFontSize: s.uiFontSize,
         nightVision: s.nightVision,
+        glossaryColor: s.glossaryColor,
       }),
     },
   ),

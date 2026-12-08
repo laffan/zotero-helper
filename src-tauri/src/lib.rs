@@ -18,6 +18,7 @@ mod state;
 mod storage;
 mod thumbs;
 mod words;
+mod glossaries;
 mod zotero;
 
 pub use error::{Error, Result};
@@ -307,7 +308,8 @@ async fn ai_metadata_from_text(
 }
 
 /// One turn of a conversation, sent back with every request (the providers are
-/// stateless). `mode` "explain" is the reader's explainer, "define" its look-up.
+/// stateless). `mode` "explain" is the reader's explainer, "define" its look-up,
+/// "glossary" an entry's Glossary made from its highlights.
 #[tauri::command]
 async fn ai_chat(
     app: AppHandle,
@@ -572,6 +574,8 @@ pub fn run() {
             dividers::save_dividers,
             words::load_words,
             words::save_words,
+            glossaries::load_glossaries,
+            glossaries::save_glossaries,
             notepads::load_notepad,
             notepads::save_notepad,
             download_attachment_file,

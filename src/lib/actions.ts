@@ -7,6 +7,7 @@ import { startAnnotationSync } from "./annotationEdits";
 import { loadBookmarks } from "./bookmarks";
 import { loadDividers } from "./dividers";
 import { loadWords } from "./words";
+import { loadGlossaries } from "./glossary";
 import { captureFinished, downloadForJob } from "./importer";
 import { pushNote, refreshCachedPdfs, startNotesSync } from "./notes";
 import { listenForPencil } from "./pencil";
@@ -107,6 +108,7 @@ async function start(): Promise<void> {
   await loadBookmarks();
   await loadDividers();
   await loadWords();
+  await loadGlossaries();
   await refreshCachedPdfs();
   startNotesSync();
   // Before the library loads, so unsent annotations are laid over it.

@@ -21,8 +21,8 @@ export type AiTask = "chat" | "explain" | "define" | "metadata" | "title";
 export const AI_TASKS: { id: AiTask; label: string; hint: string }[] = [
   { id: "chat", label: "Questions", hint: "Conversations about abstracts and papers, and their clarifications" },
   { id: "explain", label: "Explainer", hint: "A passage explained, in the reader" },
-  { id: "define", label: "Look-up", hint: "A word or phrase defined, in the reader" },
-  { id: "metadata", label: "Tidy Metadata & Get Abstract", hint: "Cleaning up entries, lifting abstracts out of PDFs" },
+  { id: "define", label: "Look-up & Glossary", hint: "A word or phrase defined, in the reader; an entry's Glossary made from its highlights" },
+  { id: "metadata", label: "Tidy Metadata & Get Abstract", hint: "Cleaning up entries, lifting abstracts out of PDFs, Fill from PDF" },
   { id: "title", label: "Titles", hint: "Naming conversations and explanations — a small job" },
 ];
 

@@ -68,6 +68,22 @@ const COLOR_LETTERS: Record<string, string> = {
   "#aaaaaa": "",
 };
 
+/** Each of Zotero's colours by name, as Settings and the Glossary say it. */
+const COLOR_NAMES: Record<string, string> = {
+  "#ffd400": "yellow",
+  "#ff6666": "red",
+  "#5fb236": "green",
+  "#2ea8e5": "blue",
+  "#a28ae5": "purple",
+  "#e56eee": "magenta",
+  "#f19837": "orange",
+  "#aaaaaa": "gray",
+};
+
+export function colorName(color: string): string {
+  return COLOR_NAMES[color.toLowerCase()] ?? color;
+}
+
 /** The letter of `color` — one of Zotero's, or else the nearest of
  *  them (a colour another client chose); "" for gray. */
 export function colorLetter(color: string): string {

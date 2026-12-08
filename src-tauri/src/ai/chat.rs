@@ -73,6 +73,19 @@ means, in at most 50 words, with the sense most likely in scholarly writing firs
 definition alone — no preamble, no restating the question, no examples unless one is needed to \
 make the meaning clear. Plain text.";
 
+const GLOSSARY_SYSTEM: &str = "You make a glossary of a scholarly work from passages a reader \
+highlighted in it as definitions. Each passage comes with an id, its page, its text and perhaps the \
+reader's comment. For each passage that defines or characterises a term, concept or name, give an \
+entry: the term as the work writes it (singular, its own capitalisation; a comment naming the term \
+decides it) and its definition as the work gives it — one to three sentences, in a dictionary's \
+manner, faithful to the passage: paraphrase it, keep the author's distinctions, and add nothing the \
+passage doesn't say. A passage that defines several terms gives several entries; several passages \
+about one term give one entry listing all their ids. Leave out passages that define nothing. When a \
+term is among the existing terms the message lists, use that exact spelling, and write a definition \
+that takes in both the existing one (given) and the new passages. Return JSON only, no prose: \
+{\"entries\": [{\"term\": \"...\", \"definition\": \"...\", \"ids\": [\"...\"]}]}. Definitions may \
+use Markdown emphasis.";
+
 const TITLE_SYSTEM: &str = "You name conversations. Given the first question and answer of a \
 chat about a set of scholarly works, return JSON {\"title\": \"...\"} with a title of at most six \
 words naming what the conversation is about. No quotation marks, no trailing punctuation, no \
@@ -114,12 +127,13 @@ fn service_id(service: Service) -> String {
 /// none for Questions, "explain" for an explainer ("explain-context"
 /// with its work as the material), "define" for a look-up — whose
 /// answers their prompts keep short (the token cap only stops a runaway
-/// one).
+/// one) — and "glossary" for an entry's Glossary (src/lib/glossary.ts).
 fn chat_ask(context: &str, messages: Vec<Turn>, mode: Option<&str>) -> Ask {
     let (system, max_tokens) = match mode {
         Some("explain") => (EXPLAIN_SYSTEM, 1024),
         Some("explain-context") => (EXPLAIN_CONTEXT_SYSTEM, 1024),
         Some("define") => (DEFINE_SYSTEM, 400),
+        Some("glossary") => (GLOSSARY_SYSTEM, 8192),
         _ => (CHAT_SYSTEM, 8192),
     };
     let system = if context.is_empty() {
@@ -143,7 +157,8 @@ pub async fn chat(
     // The explainer and the look-up have models of their own.
     let task = match mode.as_deref() {
         Some("explain") | Some("explain-context") => Task::Explain,
-        Some("define") => Task::Define,
+        // A glossary is dictionary work, on the look-up's model.
+        Some("define") | Some("glossary") => Task::Define,
         _ => Task::Chat,
     };
     let provider = Provider::resolve(state, task).await?;

@@ -42,6 +42,7 @@ const SHARED_PREFS = [
   "flaggedFolders",
   "colWidths",
   "folderViews",
+  "glossaryColor",
 ] as const;
 
 type StoreState = ReturnType<typeof useStore.getState>;

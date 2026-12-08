@@ -5,9 +5,10 @@
 // With a selection it has tabs: Details (Summary for several items),
 // Highlights when the selection has any (or bookmarks), Post-its when it
 // has any (PostItsPanel.tsx), Notes, always,
-// and — for one entry, with an AI service connected — its AI
-// conversations; the entry's PDF button (Download / View / Close PDF)
-// sits at the right end.
+// and — for one entry, with an AI service connected — its Glossary
+// (GlossaryPanel.tsx; when it has one, highlights to make one from, or
+// its PDF open) and its AI conversations; the entry's PDF button
+// (Download / View / Close PDF) sits at the right end.
 // While the PDF is open, the panel stays on that entry whatever the
 // selection does — and once it is wider than MAP_WIDTH, the Highlights
 // tab shows the Highlight Map (HighlightMap.tsx) in place of the list.
@@ -18,8 +19,10 @@ import { isStandaloneAttachment } from "../lib/collections";
 import { onPaneResized, paneResizing } from "../lib/dragGesture";
 import { EXPLANATIONS, QUESTIONS, useStore, type MetaTab } from "../lib/store";
 import { WORDS } from "../lib/words";
+import { definitionHighlights, glossaryOf, useGlossaries } from "../lib/glossary";
 import { AttachmentPanel } from "./AttachmentPanel";
 import { ChatPanel } from "./ChatPanel";
+import { GlossaryPanel } from "./GlossaryPanel";
 import { highlightGroups, HighlightsPanel } from "./HighlightsPanel";
 import { ChatIcon } from "./Icons";
 import { isAbout, ItemChats } from "./ItemChats";
@@ -94,6 +97,15 @@ export function MetadataPanel() {
   const chatCount = useStore((s) =>
     selected.length === 1 ? s.chats.filter((c) => isAbout(c, selected[0].key)).length : 0,
   );
+  // The Glossary: its terms, once made; else whether there is anything
+  // to make it from.
+  const glossaryColor = useStore((s) => s.glossaryColor);
+  const glossary = useGlossaries((s) => (selected.length === 1 ? glossaryOf(s.list, selected[0].key) : undefined));
+  const definitions = useMemo(
+    () => (selected.length === 1 ? definitionHighlights(items, selected[0], glossaryColor).length : 0),
+    [items, selected, glossaryColor],
+  );
+  const glossaryTab = aiOn && selected.length === 1 && Boolean(glossary || definitions || reading);
   // A tab that has nothing to show falls back to Details — or, for a
   // PDF with no highlights (which opens on Highlights) or post-its, to
   // its notes.
@@ -102,7 +114,7 @@ export function MetadataPanel() {
       ? reading
         ? "notes"
         : "details"
-      : metaTab === "chats" && !(aiOn && selected.length === 1)
+      : (metaTab === "chats" && !(aiOn && selected.length === 1)) || (metaTab === "glossary" && !glossaryTab)
         ? "details"
         : metaTab;
   // The Highlight Map in place of the list — reading, with room.
@@ -144,6 +156,13 @@ export function MetadataPanel() {
         {highlightCount > 0 && tabButton("highlights", `${map ? "Highlight Map" : "Highlights"} ${highlightCount}`)}
         {postItCount > 0 && tabButton("postits", `Post-its ${postItCount}`)}
         {tabButton("notes", "Notes")}
+        {glossaryTab &&
+          tabButton(
+            "glossary",
+            glossary?.entries.length ? `Glossary ${glossary.entries.length}` : "Glossary",
+            tab === "glossary",
+            "The terms this work's definition highlights define",
+          )}
         {one && aiOn &&
           tabButton(
             "chats",
@@ -165,6 +184,8 @@ export function MetadataPanel() {
       ) : (
         <div className="meta-empty">Select a single item to read its notes</div>
       );
+    } else if (tab === "glossary" && one) {
+      content = <GlossaryPanel key={one.key} item={one} />;
     } else if (tab === "chats" && one) {
       content = <ItemChats item={one} />;
     } else if (tab === "highlights") {

@@ -3,14 +3,17 @@
 // each provider lists as available now (asked again with Refresh, and by
 // itself when the list is a week old) and from the app's price table
 // (lib/ai/models.ts), with each model's price where the table has it.
-// Keys and models are a draft, which SettingsView saves; the reader's
-// prompts (PromptSettings.tsx) apply at once.
+// Keys and models are a draft, which SettingsView saves; the colour the
+// Glossary is made from and the reader's prompts (PromptSettings.tsx)
+// are this device's, and apply at once.
 import { useEffect } from "react";
 import { findModel, modelLabel, modelsFor } from "../../lib/ai/models";
 import {
   AI_SERVICES, AI_TASKS, draftTaskModel, keyOf, LIST_STALE_MS, parseRef, refreshListedModels, refString,
   useListedModels, type AiTask, type ListedModel, type ModelRef,
 } from "../../lib/ai/modelChoice";
+import { ANNOTATION_COLORS, colorName } from "../../lib/highlights";
+import { useStore } from "../../lib/store";
 import type { AiService } from "../../lib/types";
 import { PromptSettings } from "./PromptSettings";
 import type { DraftProps } from "./SettingsView";
@@ -36,6 +39,35 @@ function choicesFor(service: AiService, listed: ListedModel[] | undefined): Choi
   };
   if (listed?.length) return listed.map((m) => ({ ref: refString({ service, id: m.id }), text: name(m.id, m.label) }));
   return modelsFor(service).map((m) => ({ ref: refString({ service, id: m.id }), text: name(m.id, m.label) }));
+}
+
+/** Which highlight colour means "a definition", for the Glossary. */
+function GlossaryColor() {
+  const color = useStore((s) => s.glossaryColor);
+  return (
+    <>
+      <h4 className="settings-subhead">Glossary</h4>
+      <p className="hint">
+        An entry's Glossary tab gathers the terms its highlights in this colour define. Applies at once.
+      </p>
+      <div className="gloss-colors" role="radiogroup" aria-label="Definition highlight colour">
+        {ANNOTATION_COLORS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={c === color}
+            className={`gloss-color ${c === color ? "active" : ""}`}
+            style={{ background: c }}
+            onClick={() => useStore.setState({ glossaryColor: c })}
+            title={colorName(c)}
+            aria-label={colorName(c)}
+          />
+        ))}
+        <span className="gloss-color-name">Definitions are {colorName(color)}</span>
+      </div>
+    </>
+  );
 }
 
 export function AiSettings({ draft, setDraft }: DraftProps) {
@@ -101,7 +133,7 @@ export function AiSettings({ draft, setDraft }: DraftProps) {
   return (
     <>
       <p className="hint">
-        Used by Tidy Metadata, Get Abstract, the Questions conversations, and the reader's explainer and look-up.
+        Used by Tidy Metadata, Get Abstract, Fill from PDF, the Questions conversations, the Glossary, and the reader's explainer and look-up.
         Optional — everything else works without it. Either key will do, or both.
       </p>
 
@@ -166,6 +198,7 @@ export function AiSettings({ draft, setDraft }: DraftProps) {
           })}
         </div>
       )}
+      <GlossaryColor />
       <PromptSettings />
     </>
   );

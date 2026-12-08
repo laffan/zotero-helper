@@ -300,10 +300,10 @@ final class CornerHover: UIHoverGestureRecognizer, UIGestureRecognizerDelegate {
         }
       }
     default:
-      cancelShow()
       // The pointer left the window's content — most likely onto the
-      // bar just revealed, to reach a control. Keep it; the next hover
-      // back inside the window decides.
+      // bar just revealed, to reach a control, or onto what the system
+      // shows at the top edge itself. Keep it (and a peek on its way);
+      // the next hover back inside the window decides.
       break
     }
   }

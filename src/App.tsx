@@ -21,6 +21,7 @@ import { WordList } from "./components/WordList";
 import { startLinks } from "./lib/links";
 import { startWidget } from "./lib/widget";
 import { keepOpenRecord, reopenAtLaunch } from "./lib/windows/reopen";
+import { keepWindowTitle } from "./lib/windows/title";
 import { WORDS } from "./lib/words";
 import { ReadingModeExit } from "./components/ReadingModeExit";
 import { SendToHushModal } from "./components/SendToHushModal";
@@ -111,6 +112,8 @@ export default function App() {
     });
     installShortcuts();
     installHoverFocus();
+    // The window named for the PDF it shows (lib/windows/title.ts).
+    keepWindowTitle();
   }, []);
 
   // Questions is an AI feature: with no service connected it isn't in

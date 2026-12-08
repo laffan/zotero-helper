@@ -148,7 +148,8 @@ src/            React + TypeScript UI (Vite, zustand, MiniSearch)
                 between windows), shared (the stores kept in step),
                 showing (which PDF each window shows, for links),
                 reopen (what each window has open, put back after
-                the web view reloads or the app is launched again)
+                the web view reloads or the app is launched again),
+                title (each window named for the PDF it shows)
   lib/returnLink.ts
                 the way back to the app a link came from: the back
                 arrow's other job while that link's PDF is open
@@ -328,7 +329,8 @@ src-tauri/      Rust core (all networking + state)
                    full screen (the status bar hidden), the
                    home-screen widget's data and links, and the iPad's
                    windows (a window for each scene the system asks
-                   for; links to one open; monitors declined)
+                   for; links to one open; monitors declined; each
+                   named for its PDF)
   ios-widget/      the Continue Reading widgets (WidgetKit, SwiftUI):
                    ContinueReading (the data, the timeline), its Views
                    and its Pins (a PDF kept in its place; the pin's
@@ -498,6 +500,15 @@ The header's **New Window** button, between night vision and Settings
   entries with a PDF; one picked — a click, or ↑ ↓ and Enter — opens in
   a window of its own, the PDF downloaded first if it isn't on this
   device (`readItem`).
+
+*Each window is named for its PDF*: "Jones (1999), The Title" — the
+first author's surname, the year, the title, cut at a word past 80
+characters — or "Zotero Helper" with none open, kept in step as the PDF
+or its entry changes (`lib/windows/title.ts`). On the iPad that is what
+App Exposé and the app switcher show under each window; tao ignores a
+window title on iOS, so it is set as the scene's `title` by
+`tauri-plugin-scenes`' `set_title`, which elsewhere sets the title bar.
+The iOS side is unchecked here (no Xcode to build it).
 
 iPadOS's own ways to make a window (the app icon's menu, App Exposé's
 "+") open a fresh one. A link from Hush or Nudge opens one too, on the

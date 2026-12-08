@@ -23,7 +23,11 @@
 //! the window's own (`UISceneSessionActivationRequest.request()`), which
 //! opens an empty window. This asks for the window's own session.
 //!
-//! Everywhere but iOS this is a no-op.
+//! `set_title` names the calling window: what iPadOS shows under it in
+//! App Exposé and the app switcher (its scene's `title`; tao ignores a
+//! window title on iOS), and the title bar elsewhere.
+//!
+//! Everywhere but iOS the rest is a no-op.
 
 use tauri::{
     plugin::{Builder, TauriPlugin},
@@ -54,12 +58,28 @@ fn activate<R: Runtime>(app: AppHandle<R>, label: String) -> Result<(), String> 
     Ok(())
 }
 
+/// Name the window that asks: its scene's title on the iPad, its title
+/// bar elsewhere.
+#[tauri::command]
+fn set_title<R: Runtime>(window: tauri::WebviewWindow<R>, title: String) -> Result<(), String> {
+    #[cfg(target_os = "ios")]
+    {
+        window
+            .with_webview(move |webview| unsafe {
+                ios::set_title(webview.inner() as *mut objc2::runtime::AnyObject, &title)
+            })
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "ios"))]
+    window.set_title(&title).map_err(|e| e.to_string())
+}
+
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     // Windows built for the system's scenes so far.
     #[cfg(target_os = "ios")]
     let mut built = 0u32;
     Builder::new("scenes")
-        .invoke_handler(tauri::generate_handler![activate])
+        .invoke_handler(tauri::generate_handler![activate, set_title])
         .setup(|_app, _api| {
             #[cfg(target_os = "ios")]
             _api.register_ios_plugin(init_plugin_scenes)?;
@@ -185,6 +205,32 @@ mod ios {
                 activateSceneSessionForRequest: request,
                 errorHandler: std::ptr::null_mut::<AnyObject>()
             ];
+        }
+    }
+
+    /// Set the title of the scene `webview` (a `WKWebView`) is in.
+    ///
+    /// # Safety
+    /// `webview` must be a live `WKWebView`; called on the main thread.
+    pub unsafe fn set_title(webview: *mut AnyObject, title: &str) {
+        if webview.is_null() {
+            return;
+        }
+        let Ok(c) = std::ffi::CString::new(title.replace('\0', "")) else { return };
+        unsafe {
+            let window: *mut AnyObject = msg_send![webview, window];
+            if window.is_null() {
+                return;
+            }
+            let scene: *mut AnyObject = msg_send![window, windowScene];
+            if scene.is_null() {
+                return;
+            }
+            let s: *mut AnyObject = msg_send![objc2::class!(NSString), stringWithUTF8String: c.as_ptr()];
+            if s.is_null() {
+                return;
+            }
+            let _: () = msg_send![scene, setTitle: s];
         }
     }
 

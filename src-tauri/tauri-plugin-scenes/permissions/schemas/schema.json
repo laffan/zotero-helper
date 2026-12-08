@@ -307,10 +307,22 @@
           "markdownDescription": "Denies the activate command without any pre-configured scope."
         },
         {
-          "description": "Let JS bring a window forward (its scene, on the iPad); the rest the plugin does natively.\n#### This default permission set includes:\n\n- `allow-activate`",
+          "description": "Enables the set_title command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-title",
+          "markdownDescription": "Enables the set_title command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_title command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-title",
+          "markdownDescription": "Denies the set_title command without any pre-configured scope."
+        },
+        {
+          "description": "Let JS bring a window forward and name it (its scene, on the iPad); the rest the plugin does natively.\n#### This default permission set includes:\n\n- `allow-activate`\n- `allow-set-title`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Let JS bring a window forward (its scene, on the iPad); the rest the plugin does natively.\n#### This default permission set includes:\n\n- `allow-activate`"
+          "markdownDescription": "Let JS bring a window forward and name it (its scene, on the iPad); the rest the plugin does natively.\n#### This default permission set includes:\n\n- `allow-activate`\n- `allow-set-title`"
         }
       ]
     }

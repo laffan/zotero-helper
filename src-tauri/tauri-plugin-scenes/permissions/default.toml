@@ -1,5 +1,5 @@
 "$schema" = "schemas/schema.json"
 
 [default]
-description = "Let JS bring a window forward (its scene, on the iPad); the rest the plugin does natively."
-permissions = ["allow-activate"]
+description = "Let JS bring a window forward and name it (its scene, on the iPad); the rest the plugin does natively."
+permissions = ["allow-activate", "allow-set-title"]

@@ -96,6 +96,8 @@ mod imp {
         let source_dl: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         let app_nav = app.clone();
         let job_nav = job_id.clone();
+        let app_load = app.clone();
+        let job_load = job_id.clone();
 
         let builder =
             tauri::webview::WebviewBuilder::new(&label, tauri::WebviewUrl::External(parsed))
@@ -144,6 +146,15 @@ mod imp {
                         );
                     }
                     true
+                })
+                // The address the page settled on, for the address field.
+                .on_page_load(move |_webview, payload| {
+                    if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                        let _ = app_load.emit(
+                            "capture-url",
+                            json!({ "jobId": job_load, "url": payload.url().to_string() }),
+                        );
+                    }
                 });
 
         window.add_child(
@@ -166,6 +177,18 @@ mod imp {
         if let Some(webview) = app.get_webview(&capture_label(job_id)) {
             let _ = webview.eval("history.back()");
         }
+    }
+
+    /// Go to an address typed into the browser's address field.
+    pub fn capture_navigate(app: &AppHandle, job_id: &str, url: &str) -> crate::Result<()> {
+        let webview = app
+            .get_webview(&capture_label(job_id))
+            .ok_or_else(|| crate::Error::msg("capture view is not open"))?;
+        let parsed: tauri::Url = url
+            .parse()
+            .map_err(|e| crate::Error::msg(format!("Invalid URL {url}: {e}")))?;
+        webview.navigate(parsed)?;
+        Ok(())
     }
 
     /// Manual trigger: treat whatever page the capture view is showing as

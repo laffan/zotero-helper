@@ -102,6 +102,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.capture-address {
+  display: flex;
+  gap: 6px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.capture-address input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  font-family: var(--mono);
+  font-size: calc(12px * var(--font-scale));
+}
 .capture-body {
   flex: 1;
   position: relative;

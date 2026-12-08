@@ -594,6 +594,7 @@ pub fn run() {
             capture_commands::open_capture_window,
             capture_commands::capture_set_bounds,
             capture_commands::capture_back,
+            capture_commands::capture_navigate,
             capture_commands::capture_grab,
             capture_commands::close_capture_window,
             pdfcache::cache_pdf,

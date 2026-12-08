@@ -26,6 +26,8 @@ import WebKit
 //                                   where it came from (the app learns
 //                                   the publisher's PDF URL shape from it)
 //   failed   { jobId, message } — a download or grab attempt failed
+//   url      { jobId, url }     — the page now shown, for the modal's
+//                                 address field (a navigation committed)
 //
 // WKDownload needs iOS 14.5, so every reference is availability-guarded
 // (see the @available extension). This is NOT optional: Tauri compiles
@@ -53,6 +55,10 @@ class CaptureViewPlugin: Plugin, WKNavigationDelegate, WKUIDelegate {
     let y: Double
     let w: Double
     let h: Double
+  }
+
+  struct NavigateArgs: Decodable {
+    let url: String
   }
 
   struct BoundsArgs: Decodable {
@@ -108,6 +114,17 @@ class CaptureViewPlugin: Plugin, WKNavigationDelegate, WKUIDelegate {
 
   @objc public func goBack(_ invoke: Invoke) throws {
     DispatchQueue.main.async { self.captureView?.goBack() }
+    invoke.resolve()
+  }
+
+  /// Go to an address typed into the modal's address field.
+  @objc public func navigate(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(NavigateArgs.self)
+    guard let target = URL(string: args.url) else {
+      invoke.reject("Invalid URL: \(args.url)")
+      return
+    }
+    DispatchQueue.main.async { self.captureView?.load(URLRequest(url: target)) }
     invoke.resolve()
   }
 
@@ -200,6 +217,16 @@ class CaptureViewPlugin: Plugin, WKNavigationDelegate, WKUIDelegate {
     } else {
       decisionHandler(.allow)
     }
+  }
+
+  // The page now shown, for the address field: on each committed
+  // navigation (redirects have settled by then).
+  public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    guard webView === captureView, let url = webView.url?.absoluteString else { return }
+    var payload = JSObject()
+    payload["jobId"] = jobId
+    payload["url"] = url
+    self.trigger("url", data: payload)
   }
 
   // Fold popups (window.open / target=_blank) into the same webview.

@@ -4,10 +4,27 @@
 // the pdf-captured / pdf-url-detected events. On platforms without
 // child webviews (iPadOS) opening fails and the modal shows the
 // system-browser + file-picker fallback instead.
+//
+// An address field under the header shows the page the browser is on
+// (from the capture-url event on the desktop, the plugin's url event on
+// the iPad) and takes one typed in: Enter or Go goes there. A web
+// address without its https:// is given one, a DOI goes to doi.org, and
+// anything else is searched for.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useStore } from "../lib/store";
-import { invoke } from "../lib/tauri";
+import { appLog, useStore } from "../lib/store";
+import { invoke, on } from "../lib/tauri";
 import { CloseIcon, GlobeIcon, PdfIcon, Spinner } from "./Icons";
+
+/** What was typed in the address field, as an address to go to. */
+export function addressToUrl(typed: string): string | null {
+  const t = typed.trim();
+  if (!t) return null;
+  if (/^https?:\/\//i.test(t)) return t;
+  const doi = /^(?:doi:\s*)?(10\.\d{4,9}\/\S+)$/i.exec(t);
+  if (doi) return `https://doi.org/${doi[1]}`;
+  if (!/\s/.test(t) && /^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(t)) return `https://${t}`;
+  return `https://duckduckgo.com/?q=${encodeURIComponent(t)}`;
+}
 
 export function CaptureModal({
   jobId,
@@ -21,6 +38,38 @@ export function CaptureModal({
   const bodyRef = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The address field: the page shown, unless it is being typed in. */
+  const [address, setAddress] = useState(job?.landingUrl ?? job?.candidates[0] ?? "");
+  const typing = useRef(false);
+
+  // The page the browser has come to, into the address field.
+  useEffect(() => {
+    const shown = (p: { jobId: string; url: string }) => {
+      if (p.jobId === jobId && !typing.current) setAddress(p.url);
+    };
+    let off: (() => void) | null = null;
+    let gone = false;
+    const listen = document.documentElement.classList.contains("ipados")
+      ? import("@tauri-apps/api/core").then(({ addPluginListener }) =>
+          addPluginListener("capture-view", "url", shown).then((l) => () => void l.unregister()),
+        )
+      : on<{ jobId: string; url: string }>("capture-url", shown);
+    void listen
+      .then((u) => (gone ? u() : (off = u)))
+      .catch((e) => appLog("debug", `Capture address updates unavailable: ${e}`));
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, [jobId]);
+
+  const go = () => {
+    const url = addressToUrl(address);
+    if (!url) return;
+    typing.current = false;
+    setAddress(url);
+    void invoke("capture_navigate", { jobId, url }).catch((e) => appLog("warn", `Capture: could not open ${url}: ${e}`));
+  };
 
   const close = useCallback(() => {
     void invoke("close_capture_window", { jobId }).catch(() => {});
@@ -121,6 +170,34 @@ export function CaptureModal({
             <CloseIcon />
           </button>
         </div>
+        <form
+          className="capture-address"
+          onSubmit={(e) => {
+            e.preventDefault();
+            go();
+          }}
+        >
+          <input
+            type="text"
+            inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            value={address}
+            onChange={(e) => {
+              typing.current = true;
+              setAddress(e.target.value);
+            }}
+            onFocus={(e) => e.target.select()}
+            onBlur={() => (typing.current = false)}
+            placeholder="Address, DOI or words to search for"
+            aria-label="Address"
+            disabled={!opened}
+          />
+          <button type="submit" className="mini-btn" disabled={!opened || !address.trim()}>
+            Go
+          </button>
+        </form>
         <div className="capture-body" ref={bodyRef}>
           {!opened && !error && (
             <div className="capture-placeholder">

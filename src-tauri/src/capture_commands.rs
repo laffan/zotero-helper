@@ -80,6 +80,20 @@ pub async fn capture_back(app: AppHandle, job_id: String) -> Result<()> {
     }
 }
 
+/// Go to an address typed into the browser's address field.
+#[tauri::command]
+pub async fn capture_navigate(app: AppHandle, job_id: String, url: String) -> Result<()> {
+    #[cfg(desktop)]
+    return capture::capture_navigate(&app, &job_id, &url);
+    #[cfg(not(desktop))]
+    {
+        let _ = job_id;
+        capture_plugin(&app)
+            .navigate(tauri_plugin_capture_view::NavigateArgs { url })
+            .map_err(Error::msg)
+    }
+}
+
 #[tauri::command]
 pub async fn capture_grab(app: AppHandle, job_id: String) -> Result<()> {
     #[cfg(desktop)]

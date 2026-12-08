@@ -942,7 +942,13 @@ inside the main window on desktop, a native WKWebView overlay on iPad
 (with MIME-type PDF detection and cookie-aware downloads via a custom
 plugin). Downloads and PDF navigations are intercepted and attached
 automatically, popup-style "Download PDF" buttons are rewritten to work,
-and "Grab this page" handles viewers we don't recognize. System browser +
+and "Grab this page" handles viewers we don't recognize. An **address
+field** under its header shows the page it is on (`capture-url` from
+the desktop webview's page loads; the iPad plugin's `url` event, on each
+committed navigation) and goes to one typed in (`capture_navigate`): a
+web address without its scheme gets https://, a DOI goes to doi.org,
+and anything else is searched for on DuckDuckGo (`addressToUrl` in
+`CaptureModal.tsx`). System browser +
 file picker, candidate links, and a direct-URL box remain as fallbacks.
 The parked row's button is split in two: **Find PDF** opens that list of
 options, the globe beside it goes straight to the capture browser, which

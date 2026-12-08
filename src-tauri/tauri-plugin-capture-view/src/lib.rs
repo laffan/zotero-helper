@@ -5,6 +5,7 @@
 //! emits plugin events the frontend subscribes to:
 //!   captured  { jobId, path }    — a PDF landed in the temp dir
 //!   failed    { jobId, message } — a download/grab attempt failed
+//!   url       { jobId, url }     — the page now shown, for the address field
 //!
 //! On desktop this plugin is an inert shell — the app uses Tauri's
 //! multiwebview child instead (src/capture.rs). All methods here return
@@ -40,6 +41,11 @@ pub struct BoundsArgs {
     pub h: f64,
 }
 
+#[derive(Serialize)]
+pub struct NavigateArgs {
+    pub url: String,
+}
+
 #[derive(Deserialize)]
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 struct EmptyResponse {}
@@ -71,6 +77,9 @@ impl<R: Runtime> CaptureView<R> {
     }
     pub fn back(&self) -> Result<(), String> {
         self.call("goBack", serde_json::json!({}))
+    }
+    pub fn navigate(&self, args: NavigateArgs) -> Result<(), String> {
+        self.call("navigate", args)
     }
     pub fn grab(&self) -> Result<(), String> {
         self.call("grabPage", serde_json::json!({}))

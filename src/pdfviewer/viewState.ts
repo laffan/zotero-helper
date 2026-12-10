@@ -49,17 +49,35 @@ export function initialLayout(saved: SavedView | null, prefs: ViewPrefs | null, 
 }
 
 /** Report the view a moment after it settles (scrolling changes it
- *  every frame); `flush` reports a change still waiting at once. */
-export function createViewReporter(capture: () => SavedView | null, report: (v: SavedView) => void) {
+ *  every frame); `flush` reports a change still waiting at once.
+ *
+ *  A change of layout (`layoutKey`: the scroll direction, the pages
+ *  across, paged or not, folded, a fixed zoom) is reported at once,
+ *  `chosen`, before the pages are laid out again — the heaviest moment
+ *  a web view has: in a large window (a monitor) the web view has died
+ *  at just that moment, and the reload opened the PDF in the layout it
+ *  had before, as if the choice had never been made
+ *  (lib/windows/viewChange.ts). */
+export function createViewReporter(
+  capture: () => SavedView | null,
+  report: (v: SavedView, chosen: boolean) => void,
+  layoutKey: () => string,
+) {
   let timer = 0;
-  const emit = () => {
+  let layout = layoutKey();
+  const emit = (chosen = false) => {
     window.clearTimeout(timer);
     timer = 0;
     const v = capture();
-    if (v) report(v);
+    if (v) report(v, chosen);
   };
   return {
     changed: () => {
+      const now = layoutKey();
+      if (now !== layout) {
+        layout = now;
+        return emit(true);
+      }
       window.clearTimeout(timer);
       timer = window.setTimeout(emit, 400);
     },

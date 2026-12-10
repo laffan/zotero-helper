@@ -1,5 +1,6 @@
 // The scroll area's layout for the viewer's modes: the CSS layout
-// class each one uses (pdfviewer.css), and the scale it fits pages at.
+// class each one uses (pdfviewer.css), the scale it fits pages at, and
+// the steps of a fixed zoom.
 // The modes themselves — which one is on, and switching between them —
 // are viewer.ts's.
 import { cropWrapper, croppedSize, type Crop } from "./crop";
@@ -80,6 +81,15 @@ export function fitZoom(area: HTMLElement, page1: PageViewport, s: LayoutState):
   }
   if (s.layoutMode === "horizontal") return (area.clientHeight - pad) / first.height;
   return s.fixedZoom;
+}
+
+/** The zoom steps of − and + (and ⌘− / ⌘+). */
+const ZOOM_LEVELS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+
+/** The step after `cur` towards `dir`, or null at either end. */
+export function nextZoomStep(cur: number, dir: 1 | -1): number | null {
+  const next = dir > 0 ? ZOOM_LEVELS.find((z) => z > cur + 0.01) : [...ZOOM_LEVELS].reverse().find((z) => z < cur - 0.01);
+  return next ?? null;
 }
 
 /** A fitted page narrower or shorter than this has no room to be read. */

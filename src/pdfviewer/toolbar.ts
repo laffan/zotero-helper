@@ -75,8 +75,10 @@ export function buildPdfToolbar() {
   fitThreeBtn.appendChild(fitMore);
   const fitFourBtn = btn("pdf-toggle-option", "", "Fit four pages", "pdfFit4");
   const fitFiveBtn = btn("pdf-toggle-option", "", "Fit five pages", "pdfFit5");
+  // Always on the bar: from horizontal scroll a press goes vertical at
+  // that fit (viewer.ts). It used to show only where it applies, so a
+  // state that never reached syncToolbar took it off the bar.
   const fitToggleWrap = group("pdf-toggle-group", fitOneBtn, fitTwoBtn, fitThreeBtn);
-  fitToggleWrap.style.display = "none";
 
   // A fixed set of pages (as many as the fit buttons say), swiped
   // through, or the pages as one strip.
@@ -160,7 +162,8 @@ export interface ToolbarState {
 }
 
 /** Light the buttons for the modes in force, label the zoom, and show
- *  only the controls that apply. */
+ *  only the controls that apply (the fit buttons always: lit only where
+ *  they apply, vertical scroll or the paged view). */
 export function syncToolbar(tb: PdfToolbar, s: ToolbarState): void {
   const isVert = s.layoutMode === "vertical";
   if (s.folded) {
@@ -174,14 +177,14 @@ export function syncToolbar(tb: PdfToolbar, s: ToolbarState): void {
   }
   tb.scrollHBtn.classList.toggle("active", s.layoutMode === "horizontal");
   tb.scrollVBtn.classList.toggle("active", isVert);
-  tb.fitToggleWrap.style.display = isVert || s.paged ? "" : "none";
   tb.pageModeWrap.classList.toggle("vertical", s.layoutMode !== "horizontal");
   tb.fixedBtn.classList.toggle("active", s.paged);
   tb.continuousBtn.classList.toggle("active", !s.folded && !s.paged);
-  tb.fitOneBtn.classList.toggle("active", s.fitMode === "fit" && !s.folded);
-  tb.fitTwoBtn.classList.toggle("active", s.fitMode === "fit-2");
-  const more = s.fitMode === "fit-4" || s.fitMode === "fit-5";
-  tb.fitThreeBtn.classList.toggle("active", s.fitMode === "fit-3" || more);
+  const fits = (isVert || s.paged) && !s.folded;
+  tb.fitOneBtn.classList.toggle("active", fits && s.fitMode === "fit");
+  tb.fitTwoBtn.classList.toggle("active", fits && s.fitMode === "fit-2");
+  const more = fits && (s.fitMode === "fit-4" || s.fitMode === "fit-5");
+  tb.fitThreeBtn.classList.toggle("active", (fits && s.fitMode === "fit-3") || more);
   tb.fitThreeBtn.classList.toggle("more", more);
   tb.fitThreeBtn.querySelector(".pdf-fit-more")!.textContent = more ? s.fitMode.slice(4) : "";
   tb.foldBtn.classList.toggle("active", s.folded);

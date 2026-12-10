@@ -93,8 +93,11 @@ export interface PdfViewerOptions {
   onPageChange?: (page: number) => void;
   /** This PDF's view as it was left (viewState.ts), to open it so. */
   initialView?: SavedView | null;
-  /** The view changed — reported once it settles, and on closing. */
-  onViewChange?: (page: number, view: SavedView) => void;
+  /** The view changed — reported once it settles, and on closing; a
+   *  layout chosen (`chosen`: the pages across, the scroll direction,
+   *  paged, folded, a zoom step) at once, before the pages are laid out
+   *  again (viewState.ts). */
+  onViewChange?: (page: number, view: SavedView, chosen: boolean) => void;
   /** A line for the activity log, at debug level (the place being put
    *  back after the app's trip to the background, place.ts). */
   log?: (msg: string) => void;

@@ -18,8 +18,6 @@ interface CommandEnv {
   stepPage: (dir: 1 | -1) => void;
 }
 
-const shown = (el: HTMLElement) => el.style.display !== "none";
-
 export function createViewerCommands(env: CommandEnv) {
   const { tb, scrollArea } = env;
   let pointer: { x: number; y: number } | null = null;
@@ -68,22 +66,15 @@ export function createViewerCommands(env: CommandEnv) {
     fold?.querySelector<HTMLButtonElement>(".pdf-fold-toggle")?.click();
   }
 
-  /** The fit buttons show only where they apply (vertical scroll, or
-   *  the fixed view); from horizontal scroll, pressing one goes vertical. */
-  function fit(btn: HTMLButtonElement): void {
-    if (!shown(tb.fitToggleWrap)) tb.scrollVBtn.click();
-    btn.click();
-  }
-
   return (cmd: ViewerCommand): void => {
     switch (cmd) {
       case "horizontal": return tb.scrollHBtn.click();
       case "vertical": return tb.scrollVBtn.click();
-      case "fit1": return fit(tb.fitOneBtn);
-      case "fit2": return fit(tb.fitTwoBtn);
-      case "fit3": return fit(tb.fitThreeBtn);
-      case "fit4": return fit(tb.fitFourBtn);
-      case "fit5": return fit(tb.fitFiveBtn);
+      case "fit1": return tb.fitOneBtn.click();
+      case "fit2": return tb.fitTwoBtn.click();
+      case "fit3": return tb.fitThreeBtn.click();
+      case "fit4": return tb.fitFourBtn.click();
+      case "fit5": return tb.fitFiveBtn.click();
       case "fixed": return tb.fixedBtn.click();
       case "continuous": return tb.continuousBtn.click();
       case "folded": return tb.foldBtn.click();

@@ -41,6 +41,7 @@ import {
 import { flushSavedPage, lastPage, lastView, savePage } from "../lib/recent";
 import { appLog, useStore, type MetaTab } from "../lib/store";
 import { invoke } from "../lib/tauri";
+import { markViewChange, viewOpened } from "../lib/windows/viewChange";
 import { useWords } from "../lib/words";
 import { mapCardTarget } from "../highlightmap/drop";
 import type { ViewerCommand } from "../pdfviewer/commands";
@@ -134,9 +135,12 @@ export function goToReaderPosition(pageIndex: number, top: number | null): void 
   active?.viewer.goToPosition(pageIndex, top);
 }
 
-/** A keyboard command for the open viewer (lib/shortcuts/). */
+/** A keyboard command for the open viewer (lib/shortcuts/) — logged
+ *  when there is none to take it, so a key that seems to do nothing can
+ *  be told apart from one that never reached the page. */
 export function readerCommand(cmd: ViewerCommand): void {
-  active?.viewer.command(cmd);
+  if (active) active.viewer.command(cmd);
+  else appLog("debug", `Reader: the “${cmd}” key came with no PDF viewer open to take it`);
 }
 
 /** A press on reading mode's Post-it button: dragged onto a page, it
@@ -383,7 +387,15 @@ export function ReaderPane() {
           },
           // The PDF reopens as it was left: layout, folded view, place.
           initialView: lastView(attKey),
-          onViewChange: (page, view) => savePage(attKey, page, view),
+          // A layout chosen is written at once, not after the pause, and
+          // the change marked until it has lasted: in a window on a
+          // monitor the web view has died at just that moment
+          // (lib/windows/viewChange.ts).
+          onViewChange: (page, view, chosen) => {
+            if (chosen) markViewChange(attKey, lastView(attKey), view);
+            savePage(attKey, page, view);
+            if (chosen) flushSavedPage();
+          },
           log: (msg) => appLog("debug", `Reader: ${msg}`),
         });
         viewerRef.current = viewer;
@@ -409,6 +421,7 @@ export function ReaderPane() {
           } else if (quote?.trim()) void showQuote(viewer, attKey, page ?? 1, quote);
           else if (page) viewer.goToPage(page);
         }
+        viewOpened(attKey);
         setState("ready");
       } catch (e) {
         if (cancelled) return;

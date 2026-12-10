@@ -21,28 +21,46 @@ import WebKit
 // and once that field let go of focus, they stopped again.
 //
 // So the native side claims it: at load, whenever a window becomes key
-// or its scene activates (launch, app switch, Stage Manager), and when a
-// keyboard connects — and at no other time. In particular not on the
-// page's request after it blurs a text field: becoming first responder
-// marks the page focused, and WebKit can hand that focus straight back
-// to the field just let go (the notes), which then fights the page for
-// the keyboard. Only while a hardware keyboard is attached — without
-// one there are no shortcuts to deliver, and a claim with the notes
-// focused would bring up the on-screen keyboard. A claim never takes
-// the role from anything already holding it inside the web view, and
-// stands aside while something is presented over the window (a share
-// sheet, a picker), whose own responders own the keys.
+// or its scene activates (launch, app switch, Stage Manager), when a
+// keyboard connects, and when a page has finished loading — and at no
+// other time. In particular not on the page's request after it blurs a
+// text field: becoming first responder marks the page focused, and
+// WebKit can hand that focus straight back to the field just let go
+// (the notes), which then fights the page for the keyboard. Only while
+// a hardware keyboard is attached — without one there are no shortcuts
+// to deliver, and a claim with the notes focused would bring up the
+// on-screen keyboard. A claim never takes the role from anything
+// already holding it inside the web view, and stands aside while
+// something is presented over the window (a share sheet, a picker),
+// whose own responders own the keys.
+//
+// A page loads again when the web view's content process has ended (in
+// a window on a monitor, a change of the pages per screen has done it)
+// and Tauri reloads it. The window stays key and its scene active, so
+// none of the other moments comes: if the role went with the old
+// process, nothing claimed it for the new page, and the shortcuts would
+// stay dead until the app was launched again. A page just loaded has
+// nothing focused, so that claim can't hand the keyboard back to a
+// field; and a web view that still holds the role is left alone.
 //
 // Ported from Hush (tauri-plugin-pencil's KeyboardFocus.swift).
 
 class KeyboardFocusPlugin: Plugin {
   private weak var hostWebView: WKWebView?
   private static var observing = false
+  /// One for each web view the plugin is loaded into (a window each).
+  private var loads: [NSKeyValueObservation] = []
 
   @objc public override func load(webview: WKWebView) {
     hostWebView = webview
     observe()
     DispatchQueue.main.async { self.claimAtLoad(webview) }
+    // Each load's end — a reload after the content process ended
+    // included (see above).
+    loads.append(webview.observe(\.isLoading, options: [.new]) { web, _ in
+      guard !web.isLoading else { return }
+      DispatchQueue.main.async { KeyboardFocusPlugin.claim(web) }
+    })
   }
 
   private func observe() {

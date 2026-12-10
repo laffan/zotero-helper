@@ -23,9 +23,13 @@
 //   Nudge), which goes where it points instead (`reopenAtLaunch`). The
 //   other windows of a launch are fresh ones, so their records, from
 //   the run before, are let go.
+//
+// Either way, a change of the PDF's layout that the web view died in
+// decides the layout it opens in (viewChange.ts).
 import { readAttachment, readItem } from "../notes";
 import { useStore, type ReadingState } from "../store";
 import { windowLabel } from "./channel";
+import { recoverViewChange, VIEW_CHANGE_PREFIX } from "./viewChange";
 
 const PREFIX = "zh-open:";
 const keyOf = (label: string) => `${PREFIX}${label}`;
@@ -74,6 +78,7 @@ export function restoreOnReload(): boolean {
   if (!isReload()) return false;
   const r = readRecord();
   if (r === undefined) return false;
+  recoverViewChange(r?.reading.attKey ?? null);
   useStore.setState(
     r
       ? { reading: r.reading, readingMode: r.readingMode, selectedKeys: [r.reading.itemKey], metaTab: "highlights" }
@@ -90,12 +95,14 @@ export function reopenAtLaunch(linkTaken: boolean): void {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
-      if (k?.startsWith(PREFIX) && k !== keyOf("main")) localStorage.removeItem(k);
+      const mine = k === keyOf("main") || k === `${VIEW_CHANGE_PREFIX}main`;
+      if ((k?.startsWith(PREFIX) || k?.startsWith(VIEW_CHANGE_PREFIX)) && !mine) localStorage.removeItem(k!);
     }
   } catch {
     /* nothing to let go of */
   }
   const r = readRecord();
+  recoverViewChange(r?.reading.attKey ?? null);
   const st = useStore.getState();
   if (!r || linkTaken || st.reading) return;
   const { itemKey, attKey } = r.reading;

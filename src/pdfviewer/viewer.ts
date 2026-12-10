@@ -34,7 +34,7 @@ import { createExcerpts } from "./excerpt";
 import { createFoldLayer } from "./folds";
 import { createInkTool } from "./ink";
 import { attachViewerKeys } from "./keys";
-import { applyLayoutClasses, fitZoom, roomToFit, sizePage, sizePagedGap } from "./layout";
+import { applyLayoutClasses, fitZoom, nextZoomStep, roomToFit, sizePage, sizePagedGap } from "./layout";
 import { createLinkLayerManager } from "./links";
 import { createMagnifier, PLAIN } from "./magnify";
 import { readOutline } from "./outline";
@@ -59,8 +59,6 @@ import type { PdfViewerOptions } from "./viewerOptions";
 import { createViewReporter, initialLayout, type FoldAnchor, type SavedView } from "./viewState";
 
 export type { AnnotationWriter, PdfViewerOptions } from "./viewerOptions";
-
-const ZOOM_LEVELS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
 export function createPdfViewer(container: HTMLElement, opts: PdfViewerOptions = {}) {
   const saved = opts.initialView ?? null;
@@ -205,7 +203,8 @@ export function createPdfViewer(container: HTMLElement, opts: PdfViewerOptions =
       v.foldFilter = foldLayer.getFilter();
       return Object.assign(v, keeper.saved());
     },
-    (v) => opts.onViewChange?.(currentPage(), v),
+    (v, chosen) => opts.onViewChange?.(currentPage(), v, chosen),
+    () => `${layoutMode} ${fitMode} ${isPaged()} ${folded} ${layoutMode === "fixed" ? fixedZoom : ""}`,
   );
   const bookmarks = createPageBookmarks(pageEnv);
   // Add Section draws on whole pages, so it leaves the folded view.
@@ -281,11 +280,7 @@ export function createPdfViewer(container: HTMLElement, opts: PdfViewerOptions =
   // While folded, a zoom step scales the folds in place via a multiplier
   // on the folded fit-width scale rather than leaving the folded view.
   function stepZoom(dir: 1 | -1): void {
-    const cur = folded ? foldedZoom : getEffectiveZoom();
-    const next =
-      dir > 0
-        ? ZOOM_LEVELS.find((z) => z > cur + 0.01)
-        : [...ZOOM_LEVELS].reverse().find((z) => z < cur - 0.01);
+    const next = nextZoomStep(folded ? foldedZoom : getEffectiveZoom(), dir);
     if (next == null) return;
     if (folded) {
       foldedZoom = next;
@@ -306,16 +301,19 @@ export function createPdfViewer(container: HTMLElement, opts: PdfViewerOptions =
     if (layoutMode === "vertical" && !folded) return;
     switchLayout("vertical");
   });
+  // The fit buttons are always on the bar: from horizontal scroll, where
+  // continuous pages fit the height, one goes vertical at its fit.
   const fitBtn = (b: HTMLElement, mode: FitMode) =>
     b.addEventListener("click", () => {
       if (!folded && fitMode === mode && (layoutMode === "vertical" || isPaged())) return;
       const page = leadPage();
       fitMode = mode;
+      if (layoutMode === "horizontal" && !isPaged() && !folded) return switchLayout("vertical");
       exitFolded(true);
       if (layoutMode === "fixed") layoutMode = "vertical";
       applyLayoutClass();
       updateToolbarState();
-      relayoutPages();
+      relayoutPages(true);
       if (isPaged()) goToPage(page, false);
     });
   fitBtn(tb.fitOneBtn, "fit");
@@ -373,7 +371,7 @@ export function createPdfViewer(container: HTMLElement, opts: PdfViewerOptions =
     if (layoutMode === "fixed") layoutMode = "vertical";
     applyLayoutClass();
     updateToolbarState();
-    relayoutPages();
+    relayoutPages(true);
     goToPage(page, false);
   }
   tb.fixedBtn.addEventListener("click", () => setPageMode(true));
@@ -466,7 +464,7 @@ export function createPdfViewer(container: HTMLElement, opts: PdfViewerOptions =
     layoutMode = mode;
     applyLayoutClass();
     updateToolbarState();
-    relayoutPages();
+    relayoutPages(true);
     goToPage(page, false);
   }
 
@@ -477,7 +475,7 @@ export function createPdfViewer(container: HTMLElement, opts: PdfViewerOptions =
     layoutMode = "fixed";
     applyLayoutClass();
     updateToolbarState();
-    relayoutPages();
+    relayoutPages(true);
   }
 
   function applyLayoutClass(): void {
@@ -487,10 +485,12 @@ export function createPdfViewer(container: HTMLElement, opts: PdfViewerOptions =
 
   // Geometry only — rasterising lives in render.ts. A relayout resizes
   // every wrapper and stretches the existing content box; the settle
-  // pass re-renders crisp once things are still. False when there was
-  // nothing to lay out, or no room to.
+  // pass re-renders crisp once things are still. `fresh`: a new layout
+  // (a mode, a zoom step), which in a large window starts with no
+  // rasters (render.ts `newLayout`). False when there was nothing to lay
+  // out, or no room to.
   let relayoutGuard = false;
-  function relayoutPages(): boolean {
+  function relayoutPages(fresh = false): boolean {
     if (relayoutGuard || !pdfDoc || !pages.length) return false;
     // No room (a compact snapshot size, layout.ts): the pages stay put.
     if (!roomToFit(typical, getEffectiveZoom(), layoutMode)) return false;
@@ -501,6 +501,7 @@ export function createPdfViewer(container: HTMLElement, opts: PdfViewerOptions =
     }
     relayoutGuard = true;
     try {
+      if (fresh) renderer.newLayout();
       const anchor = keeper.heldAt() ?? viewAnchor(scrollArea, pages, layoutMode === "horizontal");
       const scale = getEffectiveZoom();
       const state = layoutState();

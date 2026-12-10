@@ -153,7 +153,10 @@ src/            React + TypeScript UI (Vite, zustand, MiniSearch)
                 showing (which PDF each window shows, for links),
                 reopen (what each window has open, put back after
                 the web view reloads or the app is launched again),
-                title (each window named for the PDF it shows)
+                viewChange (a change of the reader's layout under way,
+                kept so that one the web view died in is known on the
+                way back), title (each window named for the PDF it
+                shows)
   lib/returnLink.ts
                 the way back to the app a link came from: the back
                 arrow's other job while that link's PDF is open
@@ -558,6 +561,30 @@ loaded — unless a link (the widget's, Hush's, Nudge's) launched the
 app, which goes where it points instead — and lets go of the other
 windows' records, from the run before. The place in the PDF, its view
 and the panels come from Recent, as whenever a PDF opens.
+
+*A layout the web view died in* (`lib/windows/viewChange.ts`). In a
+window on an external monitor, changing the pages per screen has ended
+the web view's content process (see the raster cap, under Reading). The
+PDF came back in the layout it had before, as if the choice had never
+been made: a PDF's view is written after a pause (`recent.ts`), which a
+killed page never has. So a layout is reported the moment it is chosen
+— the pages across, the scroll direction, paged or continuous, the
+folded view, a zoom step (`createViewReporter`'s `chosen`, in
+`pdfviewer/viewState.ts`) — before the pages are laid out again, and
+ReaderPane writes it at once and marks the change under the window's
+label (`zh-view-change:<label>`): the PDF, its view before and after,
+the window's size and pixel ratio. The mark goes once the change has
+lasted 5s, or as the app goes to the background. On the way back — a
+reload, or a launch after iPadOS ended the whole app — a mark still
+there means the page died within moments of the change: the PDF opens in
+the layout chosen, and the activity log says so ("Reader: the web view
+was restarted while the pages changed to fit 3 pages, top to bottom (a
+3008×1692 at 2× window); reopened in it"). Should that die too before it
+has lasted 5s, the next start opens the PDF in the layout before (one
+page, if there was none) and says that, so a layout a window can't take
+is tried once more, never in a loop of reloads. A change made while
+another is still settling keeps that one's layout to fall back to — the
+last that lasted.
 
 *Scenes the system asks for* come to Rust as `RunEvent::SceneRequested`,
 with no window in them: `tauri-plugin-scenes` builds one (`window-scene-N`,
@@ -1113,7 +1140,11 @@ bound (`data-shortcut` on the button, read by `tooltips.ts`). The bar
 is in sections 14px apart — reading mode and dark pages, pages per
 screen (fit one / two / three; four and five from the keyboard only,
 4 and 5 — the three-page button is lit then, the number over its
-last page, `.pdf-fit-more`), scroll direction, paged / continuous,
+last page, `.pdf-fit-more`; always on the bar, lit only where a fit
+applies — vertical scroll and the paged view — and from horizontal
+scroll a press goes vertical at that fit: shown only where they applied,
+the buttons were missing whenever the bar hadn't caught up with the
+mode), scroll direction, paged / continuous,
 folding, zoom (−, the zoom or fit, and + as one bordered group), the
 sentence tool, Post-it and Add Section (see Post-its and Sections,
 below), the pen — and, at
@@ -1277,10 +1308,9 @@ three or four times the area, each page is larger, and a change of the
 pages per screen kept the old rasters, at the old zoom, beside the new
 until each was replaced — in a test with a 3008×1692pt window at 2×,
 254MB of canvas going to fit three in the paged view and 208MB in the
-continuous one, where the iPad's screen peaked at 132MB. That is the
-likeliest cause of the reader's crashes on a monitor at just those
-changes (the web view killed for its memory, and reloaded by Tauri —
-not confirmed on the device, where nothing could be measured). Now the
+continuous one, where the iPad's screen peaked at 132MB. That was taken
+for the cause of the reader's crashes on a monitor at just those
+changes (the web view killed, and reloaded by Tauri). Now the
 pages in view share the cap (each drawn a little softer if many or
 large ones need it), and before a raster is allocated, room is made
 from those farther from the view, the farthest first; a page in view
@@ -1288,7 +1318,29 @@ may also take the room of others in view that are to be redrawn anyway
 (waiting, or at another zoom — what a change of the pages per screen
 leaves). A page out of view with no room is drawn when the view comes
 to it. The same test now peaks at the cap, and the iPad's screen is
-unchanged. The right
+unchanged. *It still crashed on the device*: with the rasters held under
+the cap, a change of the pages per screen in a window on a monitor
+still ended the web view, and the reload opened the PDF in the layout it
+had before. What else the web view couldn't take there isn't known —
+in Chromium at that window's size (and with an iPad's user agent, so
+with the iPad's caps) every raster, page canvases and pdf.js's own
+scratch canvases alike, stays under the cap through every change, with
+no errors. Three things follow. A layout chosen is written at once, so
+the reload opens in it, and the change is marked, so the activity log
+says what the web view died in and a layout it can't take falls back to
+the one before (*A layout the web view died in*, under Multiple
+windows). In a view of more device pixels than any iPad's own screen
+(`BIG_VIEW_PX` in `render.ts`: 6 million; a 3008×1692 window at 2× is
+20 million), a new layout — the pages per screen, the scroll direction,
+paged or not, a zoom step — starts from no rasters (`newLayout`): the
+old ones, the images pdf.js decoded for them and their text layers go
+before the new layout is drawn, as the reload draws it, rather than
+being stretched into it and drawn over; the pages are blank a moment
+longer, and the same test peaks at the new layout's own rasters (122MB
+for fit three, against the cap's 160MB). On the iPad's own screen the
+old rasters are still stretched until the new ones replace them. And
+the keyboard is claimed again after the reload (see Keyboard
+shortcuts). The right
 panel waits the same way before turning between the Highlights list
 and the map, which a drag back and forth over 600px built and took
 down each time, and the map's stacks are laid out again only when the
@@ -3323,9 +3375,16 @@ text — never for `focus()` from script, nor for a trackpad click. So
 without help the shortcuts worked only after the notes had been tapped,
 and stopped once the notes let go of focus. `tauri-plugin-keyboard-focus`
 (ported from Hush's `KeyboardFocus.swift`) claims the role natively: at
-load, when the window becomes key or its scene activates, and when a
-keyboard connects — only while a hardware keyboard is attached, and
-never while something is presented over the window. The page never asks
+load, when the window becomes key or its scene activates, when a
+keyboard connects, and when a page has finished loading — only while a
+hardware keyboard is attached, and never while something is presented
+over the window. A page loads again after the web view's content process
+has ended and Tauri reloads it (as a change of the pages per screen on a
+monitor has done): the window stays key and its scene active, so none of
+the other moments comes, and if the role went with the old process the
+shortcuts stayed dead until the app was launched again. A page just
+loaded has nothing focused, so that claim can't hand the keyboard back
+to a field, and a web view still holding the role is left alone. The page never asks
 for it: becoming first responder marks the page focused, and WebKit can
 hand that focus straight back to the field just let go — an earlier
 version did ask after every blur, and the notes then fought the page for
@@ -3374,9 +3433,12 @@ PDF read before this one. The menu shows each one's key.
 How the actions work (`run.ts`): most press the button already on screen
 or set what it sets, so the keys and the pointer can't drift apart. The
 viewer's (`src/pdfviewer/commands.ts`, reached through `readerCommand`
-in `ReaderPane.tsx`) click the bottom bar's buttons; from horizontal
-scroll, a fit key switches to vertical, since the fit buttons only apply
-there and in the paged view. Page steps use the same stepper as the
+in `ReaderPane.tsx`) click the bottom bar's buttons; a fit key presses
+its button, which from horizontal scroll goes vertical at that fit. A
+viewer key that comes with no viewer open to take it is noted in the
+activity log at debug level ("Reader: the “fit3” key came with no PDF
+viewer open to take it"), so a key that seems to do nothing can be told
+apart from one that never reached the page. Page steps use the same stepper as the
 paged view's wheel (`keys.ts`): they count from the page last asked for,
 so pressing quickly while a smooth scroll is under way doesn't lose
 steps. Fold steps centre the next fold (a fold opened to its page goes to
@@ -3646,8 +3708,17 @@ the app's WebKit targets have it, but a test browser may need a polyfill.
 - Memory and reloads, checked here only in Chromium (the canvas bytes the
   viewer holds; a page reloaded with a record kept): on a device, a
   window on an external monitor switching fit one / two / three in both
-  views should no longer crash; Safari's Web Inspector (Develop → the
-  iPad → the app's page, Timelines → Memory) shows the canvas memory. A
+  views should no longer crash; if it does, the activity log (Warn)
+  names the layout and the window, the PDF should come back in the
+  layout chosen (or, after a second crash, the one before), and the
+  keyboard shortcuts should work without a relaunch. Safari's Web
+  Inspector (Develop → the iPad → the app's page, Timelines → Memory)
+  shows the canvas memory. A kill for memory leaves a `JetsamEvent-…`
+  report in Settings → Privacy & Security → Analytics & Improvements →
+  Analytics Data, naming the process that went
+  (`com.apple.WebKit.WebContent` or `com.apple.WebKit.GPU`) and its
+  footprint; a crash of the web view's own leaves a
+  `com.apple.WebKit.WebContent-…` report there instead. A
   PDF left open should come back open after the app has been ended in
   the background — to force it, open a heavy app or two, or end the app
   from the app switcher (a launch, not a reload: the main window

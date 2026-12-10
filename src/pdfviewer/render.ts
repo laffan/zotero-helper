@@ -21,6 +21,10 @@
 //  - Canvas resolution is capped per page (iOS has hard canvas limits).
 //  - Going to the background lets go of all but the pages in view
 //    (`onHidden`).
+//  - In a view larger than the iPad's own screen (a window on a
+//    monitor), a new layout — the pages per screen, the scroll
+//    direction, paged or not, a zoom step — starts from no rasters at
+//    all, rather than the old ones stretched into it (`newLayout`).
 //  - `scheduleSettle()` is the crisp pass after a zoom or resize: in the
 //    meantime existing rasters are only CSS-stretched.
 //  - pdf.js keeps a drawn page's decoded images (and its operator list)
@@ -85,6 +89,15 @@ const KEEP_BUDGET_BYTES = IS_IOS ? 128_000_000 : 512_000_000;
  *  it. */
 const RASTER_CAP = IS_IOS ? 160_000_000 : 768_000_000;
 const KEEP_MAX_PAGES = IS_IOS ? 24 : 48;
+/** More device pixels in view than any iPad's own screen has (2752 ×
+ *  2064 at most): a window on a monitor. There, a change of the pages per
+ *  screen has ended the web view even with every raster under RASTER_CAP
+ *  (lib/windows/viewChange.ts) — what else it couldn't take isn't known.
+ *  So a new layout lets go of everything the old one held — its rasters,
+ *  the images pdf.js decoded for them, its text layers — before the new
+ *  one is drawn, as the reload after such a crash draws it: the pages
+ *  are blank a moment longer, and nothing of two layouts is held at once. */
+const BIG_VIEW_PX = 6_000_000;
 /** Page renders at once — the folded view keeps to it too. */
 export const MAX_CONCURRENT_RENDERS = IS_IOS ? 1 : 2;
 
@@ -617,6 +630,13 @@ export function createPageRenderer(scrollArea: HTMLElement, env: RendererEnv) {
     renderedBytes = 0;
   }
 
+  /** The pages are to be laid out anew (a mode, a zoom step): in a view
+   *  larger than the iPad's screen, drawn from nothing (BIG_VIEW_PX). */
+  function newLayout(): void {
+    const dpr = window.devicePixelRatio || 1;
+    if (IS_IOS && scrollArea.clientWidth * scrollArea.clientHeight * dpr * dpr > BIG_VIEW_PX) clearAll();
+  }
+
   /** Forget everything about the current document — before a (re)load
    *  swaps the pages array out. */
   function reset(): void {
@@ -648,6 +668,7 @@ export function createPageRenderer(scrollArea: HTMLElement, env: RendererEnv) {
     scheduleSettle,
     clearPage,
     clearAll,
+    newLayout,
     repaint,
     refreshResolution,
     reset,
